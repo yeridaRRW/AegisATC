@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisATC — Autonomous Autopilot & Control Tower Simulator</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #060b13;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .radar-panel {
+      background: radial-gradient(circle at 50% 50%, #0b1928 0%, #07101b 68%, #04080f 100%);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1220;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    input[type="range"] {
+      accent-color: #10b981;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200">
+  <!-- Top Header -->
+  <header class="border-b border-slate-800/90 bg-slate-950/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" stroke-opacity="0.45"/>
+            <circle cx="12" cy="12" r="5" stroke-opacity="0.7"/>
+            <path d="M12 12L18.2 5.8" stroke-linecap="round"/>
+            <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">AegisATC</h1>
+            <span class="text-[10px] font-mono-tech uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">4D Autopilot + Auto-Tower</span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Autonomous Airspace Deconfliction, TCAS II Envelope Protection &amp; Runway Sequencing Prototype</p>
+        </div>
+      </div>
+      <div class="flex items-center flex-wrap gap-2">
+        <!-- Safety Status Pill -->
+        <div id="safetyStatusBadge" class="flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-mono-tech bg-emerald-950/80 border border-emerald-500/40 text-emerald-300">
+          <span id="safetyStatusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="safetyStatusText">AIRSPACE NOMINAL</span>
+        </div>
+        <!-- Clock -->
+        <div class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono-tech text-slate-300">
+          UTC <span id="simClockReadout">00:00:00</span>
+        </div>
+        <!-- Sim Speed Controls -->
+        <div class="flex items-center rounded-lg bg-slate-900 border border-slate-800 p-0.5" role="group" aria-label="Simulation speed">
+          <button id="btnPause" type="button" class="px-2 py-1 rounded-md text-xs font-mono-tech text-slate-300 hover:text-white transition" title="Pause or Resume (Space)">PAUSE</button>
+          <button id="btnSpeed1" type="button" class="px-2 py-1 rounded-md text-xs font-mono-tech bg-emerald-500/20 text-emerald-300 font-semibold transition">1x</button>
+          <button id="btnSpeed2" type="button" class="px-2 py-1 rounded-md text-xs font-mono-tech text-slate-400 hover:text-white transition">2x</button>
+          <button id="btnSpeed4" type="button" class="px-2 py-1 rounded-md text-xs font-mono-tech text-slate-400 hover:text-white transition">4x</button>
+        </div>
+        <!-- Audio Toggle -->
+        <button id="btnAudioToggle" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-400 hover:text-slate-200 transition flex items-center gap-1.5" title="Toggle synthesized TCAS & CPDLC chimes">
+          <span id="audioIconOff">🔇</span>
+          <span id="audioLabel" class="hidden md:inline">Audio Off</span>
+        </button>
+        <!-- Reset -->
+        <button id="btnResetSim" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 transition">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+  <!-- Main Container -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-3.5 flex flex-col gap-3.5">
+    <!-- KPI Telemetry Row -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5" aria-label="Airspace metrics">
+      <div class="bg-slate-900/80 border border-slate-800/90 rounded-xl p-2.5">
+        <div class="text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Active Aircraft</span>
+          <span class="text-[10px] font-mono-tech text-cyan-400">ADS-B</span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="kpiActiveCount" class="text-xl font-bold font-mono-tech text-white">0</span>
+          <span id="kpiEmergencyCount" class="text-[11px] font-mono-tech text-slate-500">0 Mayday</span>
+        </div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800/90 rounded-xl p-2.5">
+        <div class="text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Collisions / Crashes</span>
+          <span class="text-[10px] font-mono-tech text-emerald-400">SAFETY</span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="kpiCollisions" class="text-xl font-bold font-mono-tech text-emerald-400">0</span>
+          <span id="kpiLoSCount" class="text-[11px] font-mono-tech text-slate-400">0 LoS breaches</span>
+        </div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800/90 rounded-xl p-2.5">
+        <div class="text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Closest Pair Now</span>
+          <span class="text-[10px] font-mono-tech text-slate-400">3NM / 1000FT</span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-1.5">
+          <span id="kpiMinSep" class="text-lg font-bold font-mono-tech text-white">-- NM</span>
+          <span id="kpiMinVert" class="text-[11px] font-mono-tech text-slate-400">-- ft</span>
+        </div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800/90 rounded-xl p-2.5">
+        <div class="text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Auto-Deconflictions</span>
+          <span class="text-[10px] font-mono-tech text-amber-400">CPDLC+TCAS</span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="kpiResolved" class="text-xl font-bold font-mono-tech text-amber-300">0</span>
+          <span id="kpiActiveAlerts" class="text-[11px] font-mono-tech text-slate-400">0 active</span>
+        </div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800/90 rounded-xl p-2.5">
+        <div class="text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Safe Arrivals / Exits</span>
+          <span class="text-[10px] font-mono-tech text-indigo-400">27L / 27R</span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="kpiLanded" class="text-xl font-bold font-mono-tech text-white">0</span>
+          <span id="kpiThroughput" class="text-[11px] font-mono-tech text-slate-400">sequenced</span>
+        </div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800/90 rounded-xl p-2.5">
+        <div class="text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Tower Burden Relief</span>
+          <span class="text-[10px] font-mono-tech text-emerald-400">AUTO-LOGISTICS</span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="kpiWorkloadSaved" class="text-xl font-bold font-mono-tech text-emerald-400">98%</span>
+          <span id="kpiClearanceCount" class="text-[11px] font-mono-tech text-slate-400">0 auto-tx</span>
+        </div>
+      </div>
+    </section>
+    <!-- Primary Workspace Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+      <!-- Left/Center Column: Radar Scope + Scenario Bar -->
+      <section class="lg:col-span-8 flex flex-col gap-3">
+        <!-- Radar Container -->
+        <div class="relative rounded-2xl border border-slate-800 radar-panel overflow-hidden shadow-2xl">
+          <!-- Overlay Top-Left Legend -->
+          <div class="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1 bg-slate-950/75 backdrop-blur-sm border border-slate-800/80 rounded-lg px-2.5 py-2 text-[11px] font-mono-tech">
+            <div class="text-emerald-400 font-semibold">KSFO-SIM TRACON // 35 NM</div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-300">
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>Arrival</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>Transit/Dep</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>Auto-Vector</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>TCAS RA / Mayday</span>
+            </div>
+          </div>
+          <!-- Overlay Top-Right Runway Queue Mini-Status -->
+          <div class="absolute top-3 right-3 z-10 pointer-events-none hidden sm:flex flex-col gap-1 bg-slate-950/75 backdrop-blur-sm border border-slate-800/80 rounded-lg px-2.5 py-2 text-[10px] font-mono-tech text-slate-300">
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-slate-400">ILS RWY 27R (N):</span>
+              <span id="rwy27RStatus" class="text-emerald-300 font-semibold">OPEN (0 queued)</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-slate-400">ILS RWY 27L (S):</span>
+              <span id="rwy27LStatus" class="text-emerald-300 font-semibold">OPEN (0 queued)</span>
+            </div>
+          </div>
+          <!-- Canvas Wrapper -->
+          <div id="radarCanvasContainer" class="w-full aspect-[4/3] sm:aspect-[16/10] max-h-[600px] relative">
+            <canvas id="radarCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+          </div>
+          <!-- Bottom-Left Radar Hint & Display Toggles -->
+          <div class="border-t border-slate-800/80 bg-slate-950/85 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-slate-400 text-[11px]">Click any aircraft target on radar to inspect autopilot or override commands.</span>
+            <div class="flex items-center gap-2">
+              <button id="btnToggleVectors" type="button" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono-tech transition">60s Vectors: ON</button>
+              <button id="btnToggleTrails" type="button" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono-tech transition">Trails: ON</button>
+              <button id="btnToggleLabels" type="button" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono-tech transition">Data Tags: ON</button>
+            </div>
+          </div>
+        </div>
+        <!-- Stress-Test Scenarios & Traffic Spawner Bar -->
+        <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-3 flex flex-col gap-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Stress-Test Scenarios &amp; Traffic Injection</h2>
+              <p class="text-[11px] text-slate-400">Load high-risk encounters to verify autonomous conflict avoidance and tower arrival metering.</p>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="chkContinuousTraffic" type="checkbox" checked class="rounded border-slate-700 bg-slate-800 text-emerald-500 focus:ring-0" />
+              <span>Continuous Hub Traffic Feed</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button id="btnScenarioNominal" type="button" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-left transition group">
+              <div class="text-xs font-semibold text-emerald-300 group-hover:text-emerald-200">1. Nominal Hub Flow</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Balanced dual-ILS arrivals &amp; overflights</div>
+            </button>
+            <button id="btnScenarioConvergence" type="button" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-amber-500/30 text-left transition group">
+              <div class="text-xs font-semibold text-amber-300 group-hover:text-amber-200">2. 4-Way Convergence</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">4 jets aimed at same point &amp; FL080</div>
+            </button>
+            <button id="btnScenarioRushHour" type="button" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-cyan-500/30 text-left transition group">
+              <div class="text-xs font-semibold text-cyan-300 group-hover:text-cyan-200">3. Rush-Hour Surge</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">12 dense arrivals metered to 27L/27R</div>
+            </button>
+            <button id="btnScenarioMayday" type="button" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-rose-500/40 text-left transition group">
+              <div class="text-xs font-semibold text-rose-300 group-hover:text-rose-200">4. Mayday Priority</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Low-fuel jet gets auto-cleared corridor</div>
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800/80">
+            <button id="btnSpawnArrival" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-medium text-emerald-300 transition">+ Spawn Arrival</button>
+            <button id="btnSpawnTransit" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs font-medium text-sky-300 transition">+ Spawn Overflight</button>
+            <button id="btnSpawnConflictPair" type="button" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-medium text-amber-300 transition">+ Inject Head-On Intruder</button>
+          </div>
+        </div>
+      </section>
+      <!-- Right Sidebar Column: Automation Layers, Selected Aircraft Autopilot, Strips & CPDLC Log -->
+      <aside class="lg:col-span-4 bg-slate-900/85 border border-slate-800 rounded-2xl overflow-hidden flex flex-col">
+        <!-- Tab Navigation -->
+        <div class="grid grid-cols-3 border-b border-slate-800 bg-slate-950/70 text-xs font-medium">
+          <button id="tabBtnAutopilot" type="button" class="py-2.5 px-2 border-b-2 border-emerald-400 text-emerald-300 bg-slate-900/60 transition">
+            Auto-Systems
+          </button>
+          <button id="tabBtnStrips" type="button" class="py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+            Flight Strips (<span id="stripCountBadge">0</span>)
+          </button>
+          <button id="tabBtnComms" type="button" class="py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">
+            CPDLC Log
+          </button>
+        </div>
+        <!-- TAB 1: AUTO-SYSTEMS & SELECTED AIRCRAFT -->
+        <div id="tabPanelAutopilot" class="p-3.5 flex flex-col gap-3.5">
+          <!-- Autonomous Layers Card -->
+          <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Autonomous Defense Layers</h3>
+              <span class="text-[10px] font-mono-tech text-emerald-400">FAIL-SAFE STACK</span>
+            </div>
+            <label class="flex items-start justify-between gap-2.5 p-2 rounded-lg bg-slate-900/90 border border-slate-800/80 cursor-pointer">
+              <div>
+                <div class="text-xs font-medium text-white">1. Auto-Tower 4D Metering &amp; ILS</div>
+                <div class="text-[11px] text-slate-400">Balances RWY 27L/27R queues, wake spacing &amp; approach speed control.</div>
+              </div>
+              <input id="toggleAutoTower" type="checkbox" checked class="mt-1 w-4 h-4 rounded border-slate-700 bg-slate-800 text-emerald-500" />
+            </label>
+            <label class="flex items-start justify-between gap-2.5 p-2 rounded-lg bg-slate-900/90 border border-slate-800/80 cursor-pointer">
+              <div>
+                <div class="text-xs font-medium text-white">2. Tactical Auto-ATC Deconfliction</div>
+                <div class="text-[11px] text-slate-400">Predicts CPA breaches &amp; transmits stepped FL + right-turn vectors via CPDLC.</div>
+              </div>
+              <input id="toggleAutoAtc" type="checkbox" checked class="mt-1 w-4 h-4 rounded border-slate-700 bg-slate-800 text-emerald-500" />
+            </label>
+            <label class="flex items-start justify-between gap-2.5 p-2 rounded-lg bg-slate-900/90 border border-slate-800/80 cursor-pointer">
+              <div>
+                <div class="text-xs font-medium text-white">3. Onboard Autopilot TCAS II / RA</div>
+                <div class="text-[11px] text-slate-400">Last-resort +/-2,400 fpm complementary climb/descent &amp; terrain floor protection.</div>
+              </div>
+              <input id="toggleTcasRa" type="checkbox" checked class="mt-1 w-4 h-4 rounded border-slate-700 bg-slate-800 text-emerald-500" />
+            </label>
+            <!-- Separation & Lookahead Sliders -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <div class="bg-slate-900/70 rounded-lg p-2 border border-slate-800/70">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-slate-400">CPA Lookahead</span>
+                  <span id="lblLookahead" class="font-mono-tech text-emerald-300">120s</span>
+                </div>
+                <input id="sliderLookahead" type="range" min="60" max="180" step="15" value="120" class="w-full mt-1" />
+              </div>
+              <div class="bg-slate-900/70 rounded-lg p-2 border border-slate-800/70">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-slate-400">Tactical Buffer</span>
+                  <span id="lblLateralBuffer" class="font-mono-tech text-emerald-300">4.8 NM</span>
+                </div>
+                <input id="sliderLateralBuffer" type="range" min="3.6" max="6.5" step="0.2" value="4.8" class="w-full mt-1" />
+              </div>
+            </div>
+          </div>
+          <!-- Selected Aircraft Autopilot Inspector -->
+          <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Flight Deck Autopilot Inspector</h3>
+              <span id="selModeBadge" class="text-[10px] font-mono-tech px-2 py-0.5 rounded bg-slate-800 text-slate-300">NONE SELECTED</span>
+            </div>
+            <div id="noSelectionBox" class="py-6 text-center text-xs text-slate-400">
+              Click an aircraft on the radar scope or in Flight Strips to inspect its 4D autopilot state or issue supervisory overrides.
+            </div>
+            <div id="selectedAircraftPanel" class="hidden flex-col gap-2.5">
+              <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span id="selCallsign" class="text-base font-bold font-mono-tech text-white">UAL412</span>
+                    <span id="selTypeWake" class="text-[11px] font-mono-tech text-slate-400">B738 • MEDIUM</span>
+                  </div>
+                  <div id="selGuidanceReason" class="text-[11px] text-emerald-300 mt-0.5">RNAV Approach Sequencing RWY 27R</div>
+                </div>
+                <div class="text-right font-mono-tech">
+                  <div class="text-[11px] text-slate-400">Fuel</div>
+                  <div id="selFuel" class="text-xs font-semibold text-emerald-300">64%</div>
+                </div>
+              </div>
+              <!-- Live Telemetry Readouts -->
+              <div class="grid grid-cols-3 gap-2 text-center font-mono-tech">
+                <div class="bg-slate-900 rounded-lg p-2 border border-slate-800">
+                  <div class="text-[10px] text-slate-400">HDG / TGT</div>
+                  <div id="selHdgReadout" class="text-xs font-semibold text-white mt-0.5">270° / 270°</div>
+                </div>
+                <div class="bg-slate-900 rounded-lg p-2 border border-slate-800">
+                  <div class="text-[10px] text-slate-400">ALT / TGT</div>
+                  <div id="selAltReadout" class="text-xs font-semibold text-white mt-0.5">6,000 / 6,000</div>
+                </div>
+                <div class="bg-slate-900 rounded-lg p-2 border border-slate-800">
+                  <div class="text-[10px] text-slate-400">IAS / VS</div>
+                  <div id="selSpdReadout" class="text-xs font-semibold text-white mt-0.5">210kt / 0</div>
+                </div>
+              </div>
+              <!-- Supervisory Manual Vector Controls -->
+              <div class="bg-slate-900/75 border border-slate-800 rounded-lg p-2.5 flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold text-slate-300">Supervisory Command Override</span>
+                  <span class="text-[10px] text-slate-400">TCAS RA stays armed</span>
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px] font-mono-tech">
+                    <span class="text-slate-400">Command Heading</span>
+                    <span id="lblCmdHdg" class="text-cyan-300">270°</span>
+                  </div>
+                  <input id="sliderCmdHdg" type="range" min="0" max="355" step="5" value="270" class="w-full" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px] font-mono-tech">
+                    <span class="text-slate-400">Command Altitude</span>
+                    <span id="lblCmdAlt" class="text-cyan-300">6,000 ft</span>
+                  </div>
+                  <input id="sliderCmdAlt" type="range" min="2000" max="16000" step="500" value="6000" class="w-full" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px] font-mono-tech">
+                    <span class="text-slate-400">Command Airspeed</span>
+                    <span id="lblCmdSpd" class="text-cyan-300">210 kts</span>
+                  </div>
+                  <input id="sliderCmdSpd" type="range" min="150" max="290" step="5" value="210" class="w-full" />
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <button id="btnApplyManualCmd" type="button" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-xs font-medium text-cyan-200 transition">
+                    Transmit Vector
+                  </button>
+                  <button id="btnReturnAuto" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition">
+                    Resume Auto-ATC
+                  </button>
+                </div>
+                <button id="btnToggleEmergency" type="button" class="w-full mt-0.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-medium text-rose-300 transition">
+                  Declare Mayday (Priority Landing Corridor)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- TAB 2: ELECTRONIC FLIGHT PROGRESS STRIPS -->
+        <div id="tabPanelStrips" class="hidden p-3 flex-col gap-2 max-h-[580px] overflow-y-auto">
+          <div class="flex items-center justify-between px-1 pb-1">
+            <span class="text-[11px] text-slate-400">Sorted by emergency &amp; runway arrival sequence</span>
+            <span class="text-[10px] font-mono-tech text-emerald-400">LIVE EFPS</span>
+          </div>
+          <div id="flightStripsList" class="flex flex-col gap-2"></div>
+        </div>
+        <!-- TAB 3: AUTOMATED CPDLC & RADIO LOG -->
+        <div id="tabPanelComms" class="hidden p-3 flex-col gap-2.5 max-h-[580px]">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1 text-[11px]">
+              <button id="btnFilterAll" type="button" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">All</button>
+              <button id="btnFilterAlerts" type="button" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 hover:text-slate-200">Deconfliction</button>
+              <button id="btnFilterSeq" type="button" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 hover:text-slate-200">Sequencing</button>
+            </div>
+            <button id="btnExportTelemetry" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200 transition">
+              Export JSON Log
+            </button>
+          </div>
+          <div id="commsLogContainer" class="flex-1 overflow-y-auto flex flex-col gap-1.5 pr-1 max-h-[490px] font-mono-tech text-[11px]"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <!-- Toast Notification -->
+  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-xl bg-slate-900/95 border border-emerald-500/40 px-3.5 py-2.5 shadow-2xl text-xs text-slate-200 backdrop-blur">
+    <div id="toastText">Notification</div>
+  </div>
+  <script>
+    (function () {
+      'use strict';
+      // --- Constants & Airspace Geometry ---
+      const AIRSPACE_RADIUS_NM = 35;
+      const MIN_SEP_LAT_NM = 3.0;
+      const MIN_SEP_VERT_FT = 1000;
+      const MIN_SAFE_ALT_FT = 1800; // MSA outside ILS glideslope
+      // Parallel Runways 27R (North, y = +2.0 NM) & 27L (South, y = -2.0 NM)
+      // Separated by 4.0 NM so parallel simultaneous approaches naturally exceed 3.0 NM lateral separation.
+      const RUNWAYS = {
+        '27R': {
+          id: '27R',
+          y: 2.0,
+          threshX: 1.3,
+          endX: -1.3,
+          gateX: 14.5,
+          fafX: 9.5,
+          gateAlt: 3600,
+          heading: 270
+        },
+        '27L': {
+          id: '27L',
+          y: -2.0,
+          threshX: 1.3,
+          endX: -1.3,
+          gateX: 14.5,
+          fafX: 9.5,
+          gateAlt: 3500,
+          heading: 270
+        }
+      };
+      const AIRLINES = ['UAL', 'DAL', 'AAL', 'SWA', 'ASA', 'JBU', 'BAW', 'ANA', 'AFR', 'DLH', 'QFA', 'FDX'];
+      const AIRCRAFT_TYPES = [
+        { code: 'B738', wake: 'MEDIUM', cruiseSpd: 240, appSpd: 148 },
+        { code: 'A321', wake: 'MEDIUM', cruiseSpd: 245, appSpd: 150 },
+        { code: 'B77W', wake: 'HEAVY',  cruiseSpd: 250, appSpd: 156 },
+        { code: 'A359', wake: 'HEAVY',  cruiseSpd: 250, appSpd: 154 },
+        { code: 'E175', wake: 'MEDIUM', cruiseSpd: 230, appSpd: 142 },
+        { code: 'B789', wake: 'HEAVY',  cruiseSpd: 250, appSpd: 152 }
+      ];
+      // --- Simulation State ---
+      const state = {
+        simTimeSec: 0,
+        simSpeed: 1,
+        paused: false,
+        audioEnabled: false,
+        continuousTraffic: true,
+        showVectors: true,
+        showTrails: true,
+        showLabels: true,
+        autoTower: true,
+        autoAtc: true,
+        tcasRa: true,
+        lookaheadSec: 120,
+        tacticalBufferNm: 4.8,
+        aircraft: [],
+        nextId: 1,
+        selectedId: null,
+        // Metrics
+        collisions: 0,
+        losBreaches: 0,
+        activeLosPairs: new Set(),
+        deconflictionsCount: 0,
+        autoClearancesCount: 0,
+        manualCommandsCount: 0,
+        safeLandings: 0,
+        activeConflicts: [], // { aId, bId, level: 'TCAS'|'TACTICAL'|'LOS', minH, minV, tCpa }
+        closestPairNow: { h: null, v: null },
+        commsLog: [],
+        commsFilter: 'ALL',
+        lastSpawnCheckSec: 0,
+        lastLogicTickSec: -5,
+        lastUiRefreshMs: 0
+      };
+      // --- Web Audio Synthesized Chime ---
+      let audioCtx = null;
+      function playChime(type) {
+        if (!state.audioEnabled) return;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            audioCtx = new Ctx();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          if (type === 'TCAS') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(880, now);
+            osc.frequency.setValueAtTime(1174, now + 0.09);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          } else if (type === 'CPDLC') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(587.33, now);
+            osc.frequency.setValueAtTime(783.99, now + 0.07);
+            gain.gain.setValueAtTime(0.04, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.start(now);
+            osc.stop(now + 0.19);
+          }
+        } catch (err) {
+          // Ignore audio errors
+        }
+      }
+      // --- Utility Math Helpers ---
+      function normHdg(deg) {
+        let d = deg % 360;
+        if (d < 0) d += 360;
+        return d;
+      }
+      function angleDiff(fromDeg, toDeg) {
+        let diff = ((toDeg - fromDeg + 540) % 360) - 180;
+        return diff;
+      }
+      function bearingNm(x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const rad = Math.atan2(dx, dy);
+        return normHdg((rad * 180) / Math.PI);
+      }
+      function distNm(x1, y1, x2, y2) {
+        return Math.hypot(x2 - x1, y2 - y1);
+      }
+      function velocityComponentsNmPerSec(speedKts, hdgDeg) {
+        const rad = (hdgDeg * Math.PI) / 180;
+        const nmPerSec = speedKts / 3600;
+        return {
+          vx: nmPerSec * Math.sin(rad),
+          vy: nmPerSec * Math.cos(rad)
+        };
+      }
+      function formatClock(sec) {
+        const s = Math.floor(sec);
+        const hh = String(Math.floor(s / 3600) % 24).padStart(2, '0');
+        const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const ss = String(s % 60).padStart(2, '0');
+        return hh + ':' + mm + ':' + ss;
+      }
+      function showToast(msg) {
+        const el = document.getElementById('toastBanner');
+        const txt = document.getElementById('toastText');
+        txt.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+          el.classList.add('hidden');
+        }, 3200);
+      }
+      function addCommsLog(category, sender, message) {
+        state.commsLog.unshift({
+          time: formatClock(state.simTimeSec),
+          category, // 'ALERT' | 'SEQ' | 'MANUAL'
+          sender,
+          message
+        });
+        if (state.commsLog.length > 140) {
+          state.commsLog.length = 140;
+        }
+      }
+      function generateUniqueCallsign() {
+        const existing = new Set(state.aircraft.map(a => a.callsign));
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const prefix = AIRLINES[Math.floor(Math.random() * AIRLINES.length)];
+          const num = Math.floor(100 + Math.random() * 890);
+          const cs = prefix + num;
+          if (!existing.has(cs)) return cs;
+        }
+        return 'ATC' + (100 + state.nextId);
+      }
+      // --- Aircraft Factory ---
+      function createAircraft(opts) {
+        const typeObj = opts.typeObj || AIRCRAFT_TYPES[Math.floor(Math.random() * AIRCRAFT_TYPES.length)];
+        const callsign = opts.callsign || generateUniqueCallsign();
+        const role = opts.role || 'ARRIVAL'; // 'ARRIVAL' | 'TRANSIT'
+        const assignedRunway = opts.runway || (opts.y >= 0 ? '27R' : '27L');
+        const ac = {
+          id: state.nextId++,
+          callsign,
+          type: typeObj.code,
+          wake: typeObj.wake,
+          appSpd: typeObj.appSpd,
+          role,
+          x: opts.x,
+          y: opts.y,
+          alt: opts.alt,
+          hdg: normHdg(opts.hdg),
+          spd: opts.spd,
+          vs: 0, // fpm
+          targetHdg: normHdg(opts.targetHdg !== undefined ? opts.targetHdg : opts.hdg),
+          targetAlt: opts.targetAlt !== undefined ? opts.targetAlt : opts.alt,
+          targetSpd: opts.targetSpd !== undefined ? opts.targetSpd : opts.spd,
+          exitX: opts.exitX !== undefined ? opts.exitX : -36,
+          exitY: opts.exitY !== undefined ? opts.exitY : 0,
+          runway: role === 'ARRIVAL' ? assignedRunway : null,
+          phase: role === 'ARRIVAL' ? 'APPROACH_FEED' : 'ENROUTE', // APPROACH_FEED, BASE_INTERCEPT, ILS_FINAL, LANDED, ENROUTE
+          emergency: Boolean(opts.emergency),
+          fuelPct: opts.fuelPct !== undefined ? opts.fuelPct : Math.round(42 + Math.random() * 48),
+          manualOverride: false,
+          tacticalHoldUntil: -1,
+          tacticalHdg: null,
+          tacticalAlt: null,
+          tacticalSpd: null,
+          tacticalPartner: null,
+          tcasActive: false,
+          tcasDir: 0, // +1 climb, -1 descend
+          tcasPartner: null,
+          guidanceLabel: role === 'ARRIVAL' ? ('RNAV Feed RWY ' + assignedRunway) : 'RNAV Airway Cruise',
+          trail: [{ x: opts.x, y: opts.y }],
+          lastTrailSec: state.simTimeSec
+        };
+        state.aircraft.push(ac);
+        return ac;
+      }
+      // Check if spawn location is safely separated from all existing traffic
+      function isSpotSafe(x, y, alt, minLat = 7.5, minVert = 1500) {
+        for (const a of state.aircraft) {
+          if (distNm(x, y, a.x, a.y) < minLat && (Math.abs(alt - a.alt) < minVert || Math.abs(alt - a.targetAlt) < minVert)) {
+            return false;
+          }
+        }
+        return true;
+      }
+      function spawnSafeArrival(customOpts = {}) {
+        // Pick balanced runway
+        const q27R = state.aircraft.filter(a => a.role === 'ARRIVAL' && a.runway === '27R').length;
+        const q27L = state.aircraft.filter(a => a.role === 'ARRIVAL' && a.runway === '27L').length;
+        const rwy = customOpts.runway || (q27R <= q27L ? '27R' : '27L');
+        for (let tries = 0; tries < 25; tries++) {
+          // Spawn around outer perimeter (27 to 33 NM), favoring hemisphere of assigned runway to prevent unnecessary crossing
+          const baseAngle = rwy === '27R'
+            ? (Math.random() * 145 - 15) // -15 deg to +130 deg (North & East)
+            : (180 - (Math.random() * 145 - 15)); // +50 deg to +195 deg (South & East)
+          const rad = (baseAngle * Math.PI) / 180;
+          const r = 27 + Math.random() * 5.5;
+          const x = r * Math.sin(rad);
+          const y = r * Math.cos(rad);
+          const altChoices = [6000, 7000, 8000, 9000, 10000, 11000];
+          const alt = customOpts.alt || altChoices[Math.floor(Math.random() * altChoices.length)];
+          if (isSpotSafe(x, y, alt, 5.5, 1200)) {
+            const rwyObj = RUNWAYS[rwy];
+            const hdg = bearingNm(x, y, rwyObj.gateX, rwyObj.y);
+            const ac = createAircraft({
+              role: 'ARRIVAL',
+              runway: rwy,
+              x,
+              y,
+              alt,
+              hdg,
+              spd: 230,
+              emergency: Boolean(customOpts.emergency),
+              fuelPct: customOpts.emergency ? 9 : undefined
+            });
+            if (ac.emergency) {
+              addCommsLog('ALERT', ac.callsign, 'MAYDAY MAYDAY — CRITICAL FUEL (' + ac.fuelPct + '%). AUTO-TOWER ASSIGNING PRIORITY #1 RWY ' + ac.runway + '.');
+            } else {
+              addCommsLog('SEQ', 'AUTO-TWR', ac.callsign + ' radar contact ' + r.toFixed(0) + ' NM, sequenced ILS RWY ' + ac.runway + '.');
+            }
+            return ac;
+          }
+        }
+        return null;
+      }
+      function spawnSafeTransit() {
+        const transitAlts = [13000, 14000, 15000, 16000];
+        for (let tries = 0; tries < 20; tries++) {
+          const entryDeg = Math.random() * 360;
+          const exitDeg = normHdg(entryDeg + 145 + (Math.random() * 70 - 35));
+          const r = 32.5;
+          const x = r * Math.sin((entryDeg * Math.PI) / 180);
+          const y = r * Math.cos((entryDeg * Math.PI) / 180);
+          const exitX = 36 * Math.sin((exitDeg * Math.PI) / 180);
+          const exitY = 36 * Math.cos((exitDeg * Math.PI) / 180);
+          const alt = transitAlts[Math.floor(Math.random() * transitAlts.length)];
+          if (isSpotSafe(x, y, alt, 5.5, 1200)) {
+            const hdg = bearingNm(x, y, exitX, exitY);
+            const ac = createAircraft({
+              role: 'TRANSIT',
+              x,
+              y,
+              alt,
+              targetAlt: alt,
+              hdg,
+              spd: 265,
+              targetSpd: 265,
+              exitX,
+              exitY
+            });
+            addCommsLog('SEQ', 'AUTO-TWR', ac.callsign + ' overflight transit FL' + Math.round(alt / 100) + ' autonomous corridor.');
+            return ac;
+          }
+        }
+        return null;
+      }
+      function spawnHeadOnIntruder() {
+        // Pick an active aircraft not on short final, or spawn a converging pair
+        const candidates = state.aircraft.filter(a => a.phase !== 'ILS_FINAL' && distNm(0, 0, a.x, a.y) < 22);
+        if (candidates.length > 0) {
+          const target = candidates[Math.floor(Math.random() * candidates.length)];
+          const v = velocityComponentsNmPerSec(target.spd, target.hdg);
+          // Place intruder 13 NM directly ahead along target's velocity vector at identical altitude
+          const ix = target.x + v.vx * 3600 * (13 / Math.max(target.spd, 160));
+          const iy = target.y + v.vy * 3600 * (13 / Math.max(target.spd, 160));
+          const oppHdg = normHdg(target.hdg + 180);
+          const intruder = createAircraft({
+            role: 'TRANSIT',
+            x: Math.max(-32, Math.min(32, ix)),
+            y: Math.max(-32, Math.min(32, iy)),
+            alt: Math.round(target.alt / 500) * 500,
+            targetAlt: Math.round(target.alt / 500) * 500,
+            hdg: oppHdg,
+            spd: 245,
+            targetSpd: 245,
+            exitX: -36 * Math.sin((oppHdg * Math.PI) / 180) * -1,
+            exitY: -36 * Math.cos((oppHdg * Math.PI) / 180) * -1
+          });
+          // Aim straight through target's position
+          intruder.exitX = target.x - v.vx * 3600 * 0.25;
+          intruder.exitY = target.y - v.vy * 3600 * 0.25;
+          intruder.hdg = bearingNm(intruder.x, intruder.y, target.x, target.y);
+          intruder.targetHdg = intruder.hdg;
+          addCommsLog('ALERT', 'RADAR-WARN', 'INTRUDER ' + intruder.callsign + ' injected head-on with ' + target.callsign + ' at ' + Math.round(intruder.alt) + ' ft!');
+          showToast('Head-on intruder ' + intruder.callsign + ' injected against ' + target.callsign);
+          state.lastLogicTickSec = -999; // trigger immediate evaluation
+          return;
+        }
+        // Fallback: spawn an opposing pair
+        const a1 = createAircraft({
+          role: 'TRANSIT', x: -16, y: 6, alt: 9000, targetAlt: 9000, hdg: 90, spd: 250, targetSpd: 250, exitX: 36, exitY: 6
+        });
+        const a2 = createAircraft({
+          role: 'TRANSIT', x: 16, y: 6, alt: 9000, targetAlt: 9000, hdg: 270, spd: 250, targetSpd: 250, exitX: -36, exitY: 6
+        });
+        addCommsLog('ALERT', 'RADAR-WARN', 'Opposing conflict pair ' + a1.callsign + ' & ' + a2.callsign + ' injected at 9,000 ft.');
+        state.lastLogicTickSec = -999;
+      }
+      // --- Scenario Presets ---
+      function clearAirspace() {
+        state.aircraft = [];
+        state.selectedId = null;
+        state.activeConflicts = [];
+        state.activeLosPairs.clear();
+        state.lastLogicTickSec = -999;
+      }
+      function loadScenarioNominal() {
+        clearAirspace();
+        // Pre-positioned well-spaced arrivals & transits
+        createAircraft({ role: 'ARRIVAL', runway: '27R', x: 11.5, y: 2.0, alt: 2900, hdg: 270, spd: 175, callsign: 'UAL412' });
+        createAircraft({ role: 'ARRIVAL', runway: '27L', x: 15.2, y: -2.0, alt: 3500, hdg: 270, spd: 190, callsign: 'DAL809' });
+        createAircraft({ role: 'ARRIVAL', runway: '27R', x: 22.0, y: 9.5, alt: 6500, hdg: 245, spd: 225, callsign: 'SWA318' });
+        createAircraft({ role: 'ARRIVAL', runway: '27L', x: 24.5, y: -11.0, alt: 7500, hdg: 295, spd: 230, callsign: 'AAL604' });
+        createAircraft({ role: 'ARRIVAL', runway: '27R', x: 5.0, y: 19.5, alt: 8500, hdg: 152, spd: 235, callsign: 'ASA227' });
+        createAircraft({ role: 'TRANSIT', x: -24.0, y: 14.0, alt: 14000, targetAlt: 14000, hdg: 105, spd: 270, targetSpd: 270, exitX: 36, exitY: 4, callsign: 'BAW286' });
+        createAircraft({ role: 'TRANSIT', x: 21.0, y: -21.0, alt: 15000, targetAlt: 15000, hdg: 320, spd: 265, targetSpd: 265, exitX: -20, exitY: 34, callsign: 'ANA107' });
+        state.selectedId = state.aircraft[0].id;
+        addCommsLog('SEQ', 'SYSTEM', 'Loaded Scenario 1: Nominal Hub Flow — Dual ILS 27L/27R metering active.');
+        syncInspectorSlidersFromSelected();
+      }
+      function loadScenarioConvergence() {
+        clearAirspace();
+        // 4 jets converging on (0, 6) at 8,000 ft simultaneously
+        createAircraft({ role: 'TRANSIT', x: -15, y: 6,  alt: 8000, targetAlt: 8000, hdg: 90,  spd: 250, targetSpd: 250, exitX: 35,  exitY: 6,   callsign: 'UAL901' });
+        createAircraft({ role: 'TRANSIT', x: 15,  y: 6,  alt: 8000, targetAlt: 8000, hdg: 270, spd: 250, targetSpd: 250, exitX: -35, exitY: 6,   callsign: 'DAL902' });
+        createAircraft({ role: 'TRANSIT', x: 0,   y: 21, alt: 8000, targetAlt: 8000, hdg: 180, spd: 250, targetSpd: 250, exitX: 0,   exitY: -35, callsign: 'AAL903' });
+        createAircraft({ role: 'TRANSIT', x: 0,   y: -9, alt: 8000, targetAlt: 8000, hdg: 0,   spd: 250, targetSpd: 250, exitX: 0,   exitY: 35,  callsign: 'SWA904' });
+        // Plus normal arrivals underneath
+        createAircraft({ role: 'ARRIVAL', runway: '27R', x: 19, y: 3.5, alt: 4500, hdg: 262, spd: 205, callsign: 'JBU415' });
+        createAircraft({ role: 'ARRIVAL', runway: '27L', x: 22, y: -5.0, alt: 5000, hdg: 280, spd: 210, callsign: 'ASA512' });
+        state.selectedId = state.aircraft[0].id;
+        addCommsLog('ALERT', 'SYSTEM', 'Loaded Scenario 2: 4-Way Same-Altitude Convergence at 8,000 ft — Auto-ATC computing stepped vertical & lateral resolution!');
+        showToast('4-Way Convergence Test active — watch stepped FL & lateral deconfliction');
+        syncInspectorSlidersFromSelected();
+      }
+      function loadScenarioRushHour() {
+        clearAirspace();
+        const specs = [
+          { rwy: '27R', x: 11.0, y: 2.0,  alt: 2800, spd: 170 },
+          { rwy: '27L', x: 12.5, y: -2.0, alt: 3100, spd: 175 },
+          { rwy: '27R', x: 18.0, y: 4.5,  alt: 4500, spd: 205 },
+          { rwy: '27L', x: 19.5, y: -5.5, alt: 4800, spd: 210 },
+          { rwy: '27R', x: 23.0, y: 11.0, alt: 6500, spd: 225 },
+          { rwy: '27L', x: 24.0, y: -12.0,alt: 7000, spd: 225 },
+          { rwy: '27R', x: 15.0, y: 19.0, alt: 8000, spd: 235 },
+          { rwy: '27L', x: 14.0, y: -20.0,alt: 8500, spd: 235 },
+          { rwy: '27R', x: 2.0,  y: 25.0, alt: 9500, spd: 240 },
+          { rwy: '27L', x: 1.0,  y: -26.0,alt: 10000,spd: 240 },
+          { rwy: '27R', x: -12.0,y: 24.0, alt: 11000,spd: 240 },
+          { rwy: '27L', x: -13.0,y: -24.0,alt: 11500,spd: 240 }
+        ];
+        specs.forEach(s => {
+          const rwyObj = RUNWAYS[s.rwy];
+          createAircraft({
+            role: 'ARRIVAL',
+            runway: s.rwy,
+            x: s.x,
+            y: s.y,
+            alt: s.alt,
+            hdg: bearingNm(s.x, s.y, rwyObj.gateX, rwyObj.y),
+            spd: s.spd
+          });
+        });
+        state.selectedId = state.aircraft[2].id;
+        addCommsLog('SEQ', 'SYSTEM', 'Loaded Scenario 3: Rush-Hour Arrival Surge — 12 arrivals metered automatically across RWY 27L & 27R.');
+        showToast('Rush-Hour Surge: 12 arrivals sequenced with automated speed & path metering');
+        syncInspectorSlidersFromSelected();
+      }
+      function loadScenarioMayday() {
+        clearAirspace();
+        // Put busy traffic ahead of a Mayday jet that needs immediate priority corridor
+        createAircraft({ role: 'ARRIVAL', runway: '27R', x: 14.5, y: 3.6, alt: 3800, hdg: 262, spd: 185, callsign: 'UAL302' });
+        createAircraft({ role: 'ARRIVAL', runway: '27R', x: 21.5, y: 8.5, alt: 6000, hdg: 240, spd: 210, callsign: 'SWA480' });
+        const mayday = createAircraft({
+          role: 'ARRIVAL',
+          runway: '27R',
+          x: 20.5,
+          y: 2.0,
+          alt: 5000,
+          hdg: 270,
+          spd: 235,
+          emergency: true,
+          fuelPct: 7,
+          callsign: 'AAL119'
+        });
+        createAircraft({ role: 'ARRIVAL', runway: '27L', x: 16.5, y: -2.5, alt: 3800, hdg: 272, spd: 195, callsign: 'DAL714' });
+        createAircraft({ role: 'ARRIVAL', runway: '27L', x: 24.5, y: -9.5, alt: 6500, hdg: 290, spd: 225, callsign: 'JBU618' });
+        state.selectedId = mayday.id;
+        addCommsLog('ALERT', 'AAL119', 'MAYDAY MAYDAY — ENGINE #2 SHUTDOWN & CRITICAL FUEL (7%). AUTO-TOWER VECTORING PRECEDING TRAFFIC CLEAR OF RWY 27R CORRIDOR!');
+        showToast('Mayday Priority Scenario: AAL119 granted immediate clear path to RWY 27R');
+        syncInspectorSlidersFromSelected();
+      }
+      // --- CPA & Conflict Prediction Engine ---
+      function predictPairConflict(a, b, horizonSec) {
+        const va = velocityComponentsNmPerSec(a.spd, a.hdg);
+        const vb = velocityComponentsNmPerSec(b.spd, b.hdg);
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dvx = vb.vx - va.vx;
+        const dvy = vb.vy - va.vy;
+        const nowH = Math.hypot(dx, dy);
+        const nowV = Math.abs(b.alt - a.alt);
+        const dvSq = dvx * dvx + dvy * dvy;
+        let tCpa = 0;
+        if (dvSq > 1e-10) {
+          tCpa = -(dx * dvx + dy * dvy) / dvSq;
+          tCpa = Math.max(0, Math.min(horizonSec, tCpa));
+        }
+        // Sample trajectory at 4s intervals + exact tCpa to catch vertical-crossing overlap accurately
+        let minCombinedScore = Infinity;
+        let worstH = nowH;
+        let worstV = nowV;
+        let worstT = 0;
+        let willBreachTactical = false;
+        let willBreachTcas = false;
+        const vsA_fps = a.vs / 60;
+        const vsB_fps = b.vs / 60;
+        function projectAlt(ac, vsFps, t) {
+          const raw = ac.alt + vsFps * t;
+          if (vsFps > 0) return Math.min(ac.targetAlt, raw);
+          if (vsFps < 0) return Math.max(ac.targetAlt, raw);
+          return ac.alt;
+        }
+        const sampleTimes = [0, tCpa];
+        for (let t = 4; t <= horizonSec; t += 4) {
+          sampleTimes.push(t);
+        }
+        for (let i = 0; i < sampleTimes.length; i++) {
+          const t = sampleTimes[i];
+          const hx = dx + dvx * t;
+          const hy = dy + dvy * t;
+          const hDist = Math.hypot(hx, hy);
+          const altA = projectAlt(a, vsA_fps, t);
+          const altB = projectAlt(b, vsB_fps, t);
+          const vDist = Math.abs(altB - altA);
+          if (t <= 42 && hDist < 3.35 && vDist < 1080) {
+            willBreachTcas = true;
+          }
+          if (hDist < state.tacticalBufferNm && vDist < 1250) {
+            willBreachTactical = true;
+          }
+          const score = (hDist / MIN_SEP_LAT_NM) + (vDist / MIN_SEP_VERT_FT);
+          if (score < minCombinedScore) {
+            minCombinedScore = score;
+            worstH = hDist;
+            worstV = vDist;
+            worstT = t;
+          }
+        }
+        return {
+          nowH,
+          nowV,
+          worstH,
+          worstV,
+          tCpa: worstT,
+          closing: (dx * dvx + dy * dvy) < -1e-5,
+          isLosNow: nowH < MIN_SEP_LAT_NM && nowV < MIN_SEP_VERT_FT,
+          willBreachTcas,
+          willBreachTactical
+        };
+      }
+      // Priority ranking: higher number = higher right-of-way priority
+      function getPriorityScore(ac) {
+        let score = 0;
+        if (ac.emergency) score += 1000;
+        if (ac.phase === 'ILS_FINAL') score += 400;
+        else if (ac.phase === 'BASE_INTERCEPT') score += 200;
+        else if (ac.role === 'ARRIVAL') score += 100;
+        score -= distNm(0, 0, ac.x, ac.y); // closer to runway gets higher sequence priority
+        return score;
+      }
+      // Choose a safe tactical altitude guaranteed >= 1,200 ft vertically separated from primary and nearby traffic
+      function pickSafeVerticalOffset(ac, preferredDir, refAlt) {
+        const up1 = Math.ceil((refAlt + 1250) / 500) * 500;
+        const up2 = up1 + 1000;
+        const dn1 = Math.floor((refAlt - 1250) / 500) * 500;
+        const dn2 = dn1 - 1000;
+        const candidates = preferredDir > 0
+          ? [up1, up2, dn1, dn2]
+          : [dn1, dn2, up1, up2];
+        for (const cand of candidates) {
+          if (cand < MIN_SAFE_ALT_FT + 200 || cand > 19000) continue;
+          if (Math.abs(cand - refAlt) < 1150) continue;
+          let clear = true;
+          for (const other of state.aircraft) {
+            if (other.id === ac.id) continue;
+            if (distNm(ac.x, ac.y, other.x, other.y) < 8.5 &&
+                (Math.abs(other.alt - cand) < 1050 || Math.abs(other.targetAlt - cand) < 1050)) {
+              clear = false;
+              break;
+            }
+          }
+          if (clear) return cand;
+        }
+        return preferredDir > 0 ? Math.min(19000, up1) : Math.max(MIN_SAFE_ALT_FT + 200, up1);
+      }
+      // Pick the lateral turn direction (+38 deg right or -38 deg left) that maximizes horizontal CPA separation
+      function pickBestEvasiveHeading(yielder, primary, turnDeg) {
+        const hRight = normHdg(yielder.hdg + turnDeg);
+        const hLeft = normHdg(yielder.hdg - turnDeg);
+        const vp = velocityComponentsNmPerSec(primary.spd, primary.hdg);
+        function scoreHdg(candHdg) {
+          const vy = velocityComponentsNmPerSec(yielder.spd, candHdg);
+          const dx = primary.x - yielder.x;
+          const dy = primary.y - yielder.y;
+          const dvx = vp.vx - vy.vx;
+          const dvy = vp.vy - vy.vy;
+          const dvSq = dvx * dvx + dvy * dvy;
+          const t = dvSq > 1e-10 ? Math.max(0, Math.min(90, -(dx * dvx + dy * dvy) / dvSq)) : 0;
+          return Math.hypot(dx + dvx * t, dy + dvy * t);
+        }
+        // Slight bias (+0.25 NM) toward ICAO standard right turn when symmetric (head-on)
+        return (scoreHdg(hRight) + 0.25 >= scoreHdg(hLeft)) ? hRight : hLeft;
+      }
+      // --- Layer 1: Auto-Tower 4D Arrival Sequencing & Nominal Navigation ---
+      function updateNominalTowerSequencing() {
+        // Group arrivals by runway and compute path distance to threshold
+        ['27R', '27L'].forEach(rwyId => {
+          const rwy = RUNWAYS[rwyId];
+          const arrivals = state.aircraft.filter(a => a.role === 'ARRIVAL' && a.runway === rwyId);
+          // Estimate remaining track miles
+          arrivals.forEach(a => {
+            const onLocalizerBand = Math.abs(a.y - rwy.y) < 1.15 && a.x > rwy.threshX - 0.3 && a.x < rwy.gateX + 4.5;
+            if (onLocalizerBand) {
+              a.trackMiles = Math.max(0, a.x - rwy.threshX);
+            } else {
+              a.trackMiles = distNm(a.x, a.y, rwy.gateX, rwy.y) + (rwy.gateX - rwy.threshX);
+            }
+          });
+          // Sort queue: emergencies first (if reasonably aligned or within 25 NM), then track miles
+          arrivals.sort((a, b) => {
+            if (a.emergency !== b.emergency) return a.emergency ? -1 : 1;
+            return a.trackMiles - b.trackMiles;
+          });
+          arrivals.forEach((ac, idx) => {
+            ac.sequenceSlot = idx + 1;
+            if (ac.manualOverride) return;
+            const leader = idx > 0 ? arrivals[idx - 1] : null;
+            // Required wake-turbulence spacing behind leader (6.0 NM behind HEAVY, 4.8 NM standard)
+            const reqSpacing = leader ? (leader.wake === 'HEAVY' ? 6.0 : 4.8) : 0;
+            const gapToLeader = leader ? (ac.trackMiles - leader.trackMiles) : 999;
+            // If an emergency aircraft is #1 behind a non-emergency aircraft currently on approach, break out the non-emergency aircraft!
+            if (leader && leader.emergency && !ac.emergency && ac.x < rwy.gateX + 3 && Math.abs(ac.y - rwy.y) < 2.2 && distNm(ac.x, ac.y, leader.x, leader.y) < 9.5) {
+              const turnOut = rwyId === '27R' ? 35 : 325;
+              ac.phase = 'APPROACH_FEED';
+              ac.nominalHdg = turnOut;
+              ac.nominalAlt = rwyId === '27R' ? 5000 : 4500;
+              ac.nominalSpd = 210;
+              ac.guidanceLabel = 'Auto-Tower Go-Around / Yielding to MAYDAY ' + leader.callsign;
+              return;
+            }
+            // Check if ready to capture or maintain ILS Localizer all the way through rollout (endX)
+            const yErr = ac.y - rwy.y;
+            const withinCaptureWindow = ac.x > rwy.endX && ac.x <= rwy.gateX + 2.5 && Math.abs(yErr) < 2.4 &&
+              (ac.phase === 'ILS_FINAL' || ac.alt <= rwy.gateAlt + 1600);
+            if (withinCaptureWindow && (gapToLeader >= reqSpacing - 0.9 || ac.emergency)) {
+              ac.phase = Math.abs(yErr) < 0.45 ? 'ILS_FINAL' : 'BASE_INTERCEPT';
+              // Critically damped PD localizer intercept controller:
+              // If yErr > 0 (north of centerline), turn south of 270 (< 270); if yErr < 0 (south), turn north (> 270)
+              const curVyNmPerMin = (ac.spd / 60) * Math.cos((ac.hdg * Math.PI) / 180);
+              const pdCorrection = yErr * 24 + curVyNmPerMin * 9;
+              const interceptOffset = Math.max(-32, Math.min(32, pdCorrection));
+              ac.nominalHdg = normHdg(270 - interceptOffset);
+              // 3-degree glideslope (~318 ft per NM from threshold, flaring to 50 ft at threshold)
+              const distFromThresh = Math.max(0, ac.x - rwy.threshX);
+              const gsAlt = Math.min(rwy.gateAlt, Math.max(60, Math.round(distFromThresh * 240)));
+              ac.nominalAlt = gsAlt;
+              // Speed profile on final
+              let spd = distFromThresh < 5.5 ? ac.appSpd : 175;
+              if (state.autoTower && leader && gapToLeader < reqSpacing + 1.2 && !ac.emergency) {
+                spd = Math.max(ac.appSpd - 6, spd - 18);
+              }
+              if (ac.emergency && distFromThresh > 5.0) {
+                spd = 205; // expedited final until short final stabilization
+              }
+              ac.nominalSpd = spd;
+              ac.guidanceLabel = (ac.phase === 'ILS_FINAL' ? 'ILS Locked RWY ' : 'Localizer Capture RWY ') + rwyId + ' (#' + ac.sequenceSlot + ')';
+            } else {
+              ac.phase = 'APPROACH_FEED';
+              // Aim for an entry gate point; if spacing behind leader is too tight and Auto-Tower is ON, fly an extended downwind/dogleg delay vector!
+              let aimX = rwy.gateX + Math.min(6.0, idx * 0.9);
+              let aimY = rwy.y + (rwyId === '27R' ? 1.2 : -1.2);
+              if (state.autoTower && leader && gapToLeader < reqSpacing && !ac.emergency) {
+                // Delay vector: widen base leg outward North (for 27R) or South (for 27L) to absorb path miles safely
+                const broaden = Math.min(8.5, (reqSpacing - gapToLeader) * 2.1 + 3.0);
+                aimX = Math.max(rwy.gateX + 3.5, ac.x + 2.0);
+                aimY = rwy.y + (rwyId === '27R' ? broaden : -broaden);
+                ac.guidanceLabel = 'Auto-Tower Path Stretching (Spacing #' + ac.sequenceSlot + ' behind ' + leader.callsign + ')';
+              } else {
+                ac.guidanceLabel = '4D RNAV Feed RWY ' + rwyId + ' (Slot #' + ac.sequenceSlot + ')';
+              }
+              // If aircraft is west of the ILS gate (x < gateX) and not aligned, route via clean downwind eastbound at safe altitude
+              if (ac.x < rwy.gateX - 1.0 && Math.abs(ac.y - rwy.y) >= 1.8) {
+                aimX = rwy.gateX + 3.5;
+                aimY = rwy.y + (rwyId === '27R' ? 5.5 : -5.5);
+                ac.guidanceLabel = 'Downwind Sequencing Leg RWY ' + rwyId + ' (#' + ac.sequenceSlot + ')';
+              }
+              ac.nominalHdg = bearingNm(ac.x, ac.y, aimX, aimY);
+              // Stepped descent profile stratified by sequence slot when far from gate so arrivals don't bunch at one altitude
+              const distToGate = distNm(ac.x, ac.y, rwy.gateX, rwy.y);
+              let desiredAlt = rwy.gateAlt + Math.round(distToGate * 170);
+              if (state.autoTower && distToGate > 6) {
+                const slotFloor = rwy.gateAlt + Math.min(5, idx) * 1000;
+                desiredAlt = Math.max(desiredAlt, slotFloor);
+              }
+              if (ac.emergency) {
+                desiredAlt = Math.max(rwy.gateAlt, Math.min(ac.alt, rwy.gateAlt + Math.round(distToGate * 160)));
+              }
+              ac.nominalAlt = Math.min(12000, Math.max(rwy.gateAlt, Math.round(desiredAlt / 500) * 500));
+              // Metering airspeed
+              let desiredSpd = distToGate < 8 ? 190 : 225;
+              if (state.autoTower && leader && gapToLeader < reqSpacing + 1.5 && !ac.emergency) {
+                desiredSpd = 175;
+              } else if (ac.emergency) {
+                desiredSpd = 245;
+              }
+              ac.nominalSpd = desiredSpd;
+            }
+          });
+        });
+        // Update Enroute / Transit flights nominal targets
+        state.aircraft.forEach(ac => {
+          if (ac.role === 'TRANSIT' && !ac.manualOverride) {
+            ac.nominalHdg = bearingNm(ac.x, ac.y, ac.exitX, ac.exitY);
+            if (ac.nominalAlt === undefined) ac.nominalAlt = ac.alt;
+            if (ac.nominalSpd === undefined) ac.nominalSpd = ac.spd;
+            ac.guidanceLabel = 'RNAV Overflight Corridor FL' + Math.round(ac.nominalAlt / 100);
+          }
+        });
+      }
+      // --- Layer 2 & 3: Tactical Auto-ATC Deconfliction & Onboard TCAS II RA ---
+      function evaluateSafetyAndDeconfliction() {
+        // Clear per-tick TCAS flags before re-evaluating
+        state.aircraft.forEach(ac => {
+          ac.tcasActive = false;
+          ac.tcasDir = 0;
+          ac.tcasPartner = null;
+          // Expire finished tactical holds
+          if (ac.tacticalHoldUntil > 0 && state.simTimeSec >= ac.tacticalHoldUntil) {
+            ac.tacticalHoldUntil = -1;
+            ac.tacticalHdg = null;
+            ac.tacticalAlt = null;
+            ac.tacticalSpd = null;
+            ac.tacticalPartner = null;
+          }
+        });
+        const conflicts = [];
+        let minH = null;
+        let minV = null;
+        let closestEuclidean = Infinity;
+        const n = state.aircraft.length;
+        for (let i = 0; i < n; i++) {
+          const a = state.aircraft[i];
+          // Skip aircraft below 350 ft on runway rollout
+          if (a.alt < 350 && a.phase === 'ILS_FINAL') continue;
+          for (let j = i + 1; j < n; j++) {
+            const b = state.aircraft[j];
+            if (b.alt < 350 && b.phase === 'ILS_FINAL') continue;
+            const pred = predictPairConflict(a, b, state.lookaheadSec);
+            const normDist = Math.hypot(pred.nowH / MIN_SEP_LAT_NM, pred.nowV / MIN_SEP_VERT_FT);
+            if (normDist < closestEuclidean) {
+              closestEuclidean = normDist;
+              minH = pred.nowH;
+              minV = pred.nowV;
+            }
+            const pairKey = Math.min(a.id, b.id) + '-' + Math.max(a.id, b.id);
+            // Check Loss of Separation right now
+            if (pred.isLosNow) {
+              if (!state.activeLosPairs.has(pairKey)) {
+                state.activeLosPairs.add(pairKey);
+                state.losBreaches++;
+                addCommsLog('ALERT', 'SEP-MON', 'LOSS OF SEPARATION: ' + a.callsign + ' & ' + b.callsign + ' (' + pred.nowH.toFixed(1) + ' NM / ' + Math.round(pred.nowV) + ' ft)!');
+              }
+              // Physical collision check (< 0.18 NM and < 200 ft)
+              if (pred.nowH < 0.18 && pred.nowV < 200) {
+                state.collisions++;
+              }
+            } else {
+              state.activeLosPairs.delete(pairKey);
+            }
+            // Independent parallel ILS approaches on 27L & 27R (separated by 4.0 NM) should not trigger false tactical alerts once established
+            const parallelEstablished =
+              a.role === 'ARRIVAL' && b.role === 'ARRIVAL' &&
+              a.runway !== b.runway &&
+              (a.phase === 'ILS_FINAL' || a.phase === 'BASE_INTERCEPT') &&
+              (b.phase === 'ILS_FINAL' || b.phase === 'BASE_INTERCEPT') &&
+              pred.worstH >= 3.2;
+            if (parallelEstablished) continue;
+            // Layer 3: Urgent TCAS II Resolution Advisory
+            if (state.tcasRa && (pred.isLosNow || (pred.willBreachTcas && pred.closing))) {
+              conflicts.push({
+                aId: a.id,
+                bId: b.id,
+                level: pred.isLosNow ? 'LOS' : 'TCAS',
+                minH: pred.worstH,
+                minV: pred.worstV,
+                tCpa: pred.tCpa
+              });
+              // Complementary vertical sense: higher aircraft climbs, lower aircraft descends (respecting MSA floor)
+              const aHigher = a.alt >= b.alt;
+              const upper = aHigher ? a : b;
+              const lower = aHigher ? b : a;
+              const wasAlreadyRa = upper.lastRaPartner === lower.id && (state.simTimeSec - (upper.lastRaLogSec || -99)) < 18;
+              upper.tcasActive = true;
+              upper.tcasDir = +1;
+              upper.tcasPartner = lower.callsign;
+              lower.tcasActive = true;
+              // If lower aircraft is near MSA floor (<= 2200 ft), keep lower level and climb upper steeper
+              lower.tcasDir = lower.alt > MIN_SAFE_ALT_FT + 500 ? -1 : 0;
+              lower.tcasPartner = upper.callsign;
+              if (!wasAlreadyRa) {
+                upper.lastRaPartner = lower.id;
+                upper.lastRaLogSec = state.simTimeSec;
+                state.deconflictionsCount++;
+                state.autoClearancesCount += 2;
+                addCommsLog('ALERT', 'TCAS-RA', upper.callsign + ' CLIMB NOW (+2400 fpm) / ' + lower.callsign + (lower.tcasDir < 0 ? ' DESCEND NOW (-2200 fpm)' : ' MAINTAIN FLOOR & TURN RIGHT') + ' (CPA ' + pred.worstH.toFixed(1) + ' NM).');
+                playChime('TCAS');
+              }
+              continue;
+            }
+            // Layer 2: Tactical Auto-ATC Deconfliction (CPDLC)
+            if (state.autoAtc && pred.willBreachTactical && (pred.closing || pred.nowH < state.tacticalBufferNm)) {
+              conflicts.push({
+                aId: a.id,
+                bId: b.id,
+                level: 'TACTICAL',
+                minH: pred.worstH,
+                minV: pred.worstV,
+                tCpa: pred.tCpa
+              });
+              // Determine primary yielder based on priority
+              const prioA = getPriorityScore(a);
+              const prioB = getPriorityScore(b);
+              const primary = prioA >= prioB ? a : b;
+              const yielder = prioA >= prioB ? b : a;
+              const needsNewClearance =
+                yielder.tacticalHoldUntil < state.simTimeSec + 4 ||
+                yielder.tacticalPartner !== primary.callsign;
+              if (needsNewClearance && !yielder.manualOverride) {
+                const refAlt = Math.round(primary.alt);
+                // Vertical separation assignment + geometry-aware evasive vector
+                const climbSense = (yielder.alt >= primary.alt || primary.alt < MIN_SAFE_ALT_FT + 1400) ? +1 : -1;
+                const safeAlt = pickSafeVerticalOffset(yielder, climbSense, refAlt);
+                const evasiveHdg = pickBestEvasiveHeading(yielder, primary, 36);
+                const turnDirWord = angleDiff(yielder.hdg, evasiveHdg) >= 0 ? 'RIGHT' : 'LEFT';
+                yielder.tacticalHdg = yielder.phase === 'ILS_FINAL' ? yielder.nominalHdg : evasiveHdg;
+                yielder.tacticalAlt = safeAlt;
+                yielder.tacticalSpd = Math.max(160, (yielder.nominalSpd || yielder.spd) - 15);
+                yielder.tacticalHoldUntil = state.simTimeSec + 22;
+                yielder.tacticalPartner = primary.callsign;
+                // If nearly equal priority (e.g. transits in 4-way convergence), give complementary opposite vertical + evasive vector to primary
+                if (!primary.manualOverride && Math.abs(prioA - prioB) < 60 && primary.phase !== 'ILS_FINAL') {
+                  const oppAlt = pickSafeVerticalOffset(primary, -climbSense, safeAlt);
+                  primary.tacticalHdg = pickBestEvasiveHeading(primary, yielder, 32);
+                  primary.tacticalAlt = oppAlt;
+                  primary.tacticalHoldUntil = state.simTimeSec + 20;
+                  primary.tacticalPartner = yielder.callsign;
+                }
+                state.deconflictionsCount++;
+                state.autoClearancesCount++;
+                addCommsLog(
+                  'ALERT',
+                  'CPDLC',
+                  yielder.callsign + ': TRAFFIC ' + primary.callsign + ' (' + pred.worstH.toFixed(1) + ' NM in ' + Math.round(pred.tCpa) + 's) — TURN ' + turnDirWord + ' HDG ' +
+                  String(Math.round(yielder.tacticalHdg)).padStart(3, '0') + ', ' +
+                  (safeAlt >= yielder.alt ? 'CLIMB' : 'DESCEND') + ' & MAINTAIN ' + safeAlt.toLocaleString() + ' FT.'
+                );
+                playChime('CPDLC');
+              }
+            }
+          }
+        }
+        state.activeConflicts = conflicts;
+        state.closestPairNow = { h: minH, v: minV };
+        // Apply winning guidance target to each aircraft's flight-deck autopilot
+        state.aircraft.forEach(ac => {
+          if (ac.tcasActive) {
+            // TCAS II RA overrides manual & tactical commands until clear of conflict
+            ac.targetHdg = normHdg(ac.hdg + 28);
+            if (ac.tcasDir > 0) {
+              ac.targetAlt = Math.min(19000, Math.round((ac.alt + 1300) / 100) * 100);
+            } else if (ac.tcasDir < 0) {
+              ac.targetAlt = Math.max(MIN_SAFE_ALT_FT, Math.round((ac.alt - 1300) / 100) * 100);
+            } else {
+              ac.targetAlt = Math.max(MIN_SAFE_ALT_FT, ac.alt);
+            }
+            ac.guidanceLabel = 'TCAS II RA: ' + (ac.tcasDir > 0 ? 'CLIMB NOW' : (ac.tcasDir < 0 ? 'DESCEND NOW' : 'TERRAIN FLOOR HOLD')) + ' vs ' + ac.tcasPartner;
+          } else if (ac.manualOverride) {
+            ac.guidanceLabel = 'Supervisory Manual Vector Override';
+          } else if (ac.tacticalHoldUntil > state.simTimeSec && state.autoAtc) {
+            if (ac.tacticalHdg !== null) ac.targetHdg = ac.tacticalHdg;
+            if (ac.tacticalAlt !== null) ac.targetAlt = ac.tacticalAlt;
+            if (ac.tacticalSpd !== null) ac.targetSpd = ac.tacticalSpd;
+            ac.guidanceLabel = 'Auto-ATC Tactical Vector (Traffic ' + ac.tacticalPartner + ')';
+          } else {
+            if (ac.nominalHdg !== undefined) ac.targetHdg = ac.nominalHdg;
+            if (ac.nominalAlt !== undefined) ac.targetAlt = ac.nominalAlt;
+            if (ac.nominalSpd !== undefined) ac.targetSpd = ac.nominalSpd;
+          }
+          // FAA 14 CFR 91.117 Envelope Protection: Max 250 kts below 10,000 ft
+          if (ac.alt < 10000 && ac.targetSpd > 250) {
+            ac.targetSpd = 250;
+          }
+          // Minimum Safe Altitude (MSAW) Envelope Protection outside established ILS approach
+          if (ac.phase !== 'ILS_FINAL' && ac.phase !== 'BASE_INTERCEPT' && ac.targetAlt < MIN_SAFE_ALT_FT) {
+            ac.targetAlt = MIN_SAFE_ALT_FT;
+          }
+        });
+      }
+      // --- Physics & Kinematics Step ---
+      function stepPhysics(dtSimSec) {
+        if (dtSimSec <= 0) return;
+        state.simTimeSec += dtSimSec;
+        // Periodic Strategic & Tactical Guidance Update (every 0.8 sim sec)
+        if (state.simTimeSec - state.lastLogicTickSec >= 0.8) {
+          state.lastLogicTickSec = state.simTimeSec;
+          updateNominalTowerSequencing();
+          evaluateSafetyAndDeconfliction();
+        }
+        // Continuous Hub Traffic Generator
+        if (state.continuousTraffic && state.simTimeSec - state.lastSpawnCheckSec >= 8.5) {
+          state.lastSpawnCheckSec = state.simTimeSec;
+          if (state.aircraft.length < 9) {
+            if (Math.random() < 0.72) {
+              spawnSafeArrival();
+            } else {
+              spawnSafeTransit();
+            }
+          }
+        }
+        const survivors = [];
+        for (let i = 0; i < state.aircraft.length; i++) {
+          const ac = state.aircraft[i];
+          // 1. Heading Autopilot (Standard-rate turn 3.0 deg/sec, 4.2 deg/sec under TCAS RA)
+          const maxTurnRate = ac.tcasActive ? 4.2 : 3.0;
+          const hDiff = angleDiff(ac.hdg, ac.targetHdg);
+          const maxTurnStep = maxTurnRate * dtSimSec;
+          if (Math.abs(hDiff) <= maxTurnStep) {
+            ac.hdg = normHdg(ac.targetHdg);
+          } else {
+            ac.hdg = normHdg(ac.hdg + Math.sign(hDiff) * maxTurnStep);
+          }
+          // 2. Speed Autothrottle (accel/decel 2.4 kts/sec)
+          const sDiff = ac.targetSpd - ac.spd;
+          const maxSpdStep = 2.4 * dtSimSec;
+          if (Math.abs(sDiff) <= maxSpdStep) {
+            ac.spd = ac.targetSpd;
+          } else {
+            ac.spd += Math.sign(sDiff) * maxSpdStep;
+          }
+          // 3. Vertical Autopilot / Glideslope / TCAS RA
+          const altDiff = ac.targetAlt - ac.alt;
+          if (Math.abs(altDiff) < 8) {
+            ac.alt = ac.targetAlt;
+            ac.vs = 0;
+          } else {
+            let maxRateFpm = 1600;
+            if (ac.tcasActive) {
+              maxRateFpm = ac.tcasDir > 0 ? 2400 : 2200;
+            } else if (ac.phase === 'ILS_FINAL') {
+              maxRateFpm = 1550;
+            }
+            const desiredFpm = Math.max(-maxRateFpm, Math.min(maxRateFpm, altDiff * 4.5));
+            ac.vs = desiredFpm;
+            const stepFt = (ac.vs / 60) * dtSimSec;
+            if (Math.abs(stepFt) >= Math.abs(altDiff)) {
+              ac.alt = ac.targetAlt;
+              ac.vs = 0;
+            } else {
+              ac.alt += stepFt;
+            }
+          }
+          // 4. Position Integration
+          const vel = velocityComponentsNmPerSec(ac.spd, ac.hdg);
+          ac.x += vel.vx * dtSimSec;
+          ac.y += vel.vy * dtSimSec;
+          // Fuel burn (~0.025% per sim sec; auto-trigger emergency if fuel drops <= 8%)
+          ac.fuelPct = Math.max(2, ac.fuelPct - 0.014 * dtSimSec);
+          if (!ac.emergency && ac.role === 'ARRIVAL' && ac.fuelPct <= 8) {
+            ac.emergency = true;
+            addCommsLog('ALERT', ac.callsign, 'MINIMUM FUEL EMERGENCY DECLARED (8%) — Auto-Tower elevating to Priority #1.');
+          }
+          // Record radar crumb trail every 3.5 sim sec
+          if (state.simTimeSec - ac.lastTrailSec >= 3.5) {
+            ac.lastTrailSec = state.simTimeSec;
+            ac.trail.push({ x: ac.x, y: ac.y });
+            if (ac.trail.length > 18) ac.trail.shift();
+          }
+          // Check Safe Runway Touchdown
+          let completed = false;
+          if (ac.role === 'ARRIVAL' && ac.runway) {
+            const rwy = RUNWAYS[ac.runway];
+            if (
+              Math.abs(ac.y - rwy.y) < 0.65 &&
+              ac.x <= rwy.threshX + 0.4 &&
+              ac.x >= rwy.endX - 0.6 &&
+              ac.alt <= 650 &&
+              Math.abs(angleDiff(ac.hdg, 270)) < 28
+            ) {
+              completed = true;
+              state.safeLandings++;
+              state.autoClearancesCount++;
+              addCommsLog('SEQ', 'TWR-' + ac.runway, ac.callsign + ' touchdown RWY ' + ac.runway + ' confirmed — vacating high-speed taxiway.');
+            }
+          }
+          // Check Safe Transit Airspace Exit
+          const rFromCenter = distNm(0, 0, ac.x, ac.y);
+          if (!completed && rFromCenter > 36.5) {
+            if (ac.role === 'TRANSIT') {
+              completed = true;
+              state.safeLandings++;
+              state.autoClearancesCount++;
+              addCommsLog('SEQ', 'CENTER', ac.callsign + ' handed off cleanly to adjacent ARTCC sector.');
+            } else {
+              // Keep stray arrivals inside TRACON boundary by turning back toward center
+              if (!ac.manualOverride) {
+                ac.targetHdg = bearingNm(ac.x, ac.y, 0, 0);
+              }
+            }
+          }
+          if (completed) {
+            if (state.selectedId === ac.id) {
+              state.selectedId = null;
+            }
+          } else {
+            survivors.push(ac);
+          }
+        }
+        state.aircraft = survivors;
+      }
+      // --- Radar Canvas Rendering ---
+      const canvas = document.getElementById('radarCanvas');
+      const ctx = canvas.getContext('2d');
+      let radarGeom = { cx: 0, cy: 0, pxPerNm: 10, w: 800, h: 500 };
+      function resizeRadarCanvas() {
+        const container = document.getElementById('radarCanvasContainer');
+        const rect = container.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(300, Math.floor(rect.width));
+        const h = Math.max(240, Math.floor(rect.height));
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const minDim = Math.min(w, h);
+        const pxPerNm = (minDim * 0.45) / AIRSPACE_RADIUS_NM;
+        radarGeom = { cx: w * 0.5, cy: h * 0.5, pxPerNm, w, h };
+      }
+      function nmToScreen(xNm, yNm) {
+        return {
+          x: radarGeom.cx + xNm * radarGeom.pxPerNm,
+          y: radarGeom.cy - yNm * radarGeom.pxPerNm
+        };
+      }
+      function screenToNm(px, py) {
+        return {
+          x: (px - radarGeom.cx) / radarGeom.pxPerNm,
+          y: (radarGeom.cy - py) / radarGeom.pxPerNm
+        };
+      }
+      function drawRadar() {
+        const { cx, cy, pxPerNm, w, h } = radarGeom;
+        ctx.clearRect(0, 0, w, h);
+        // Subtle radar sweep glow angle
+        const sweepAngle = ((state.simTimeSec * 0.65) % (Math.PI * 2));
+        ctx.save();
+        ctx.translate(cx, cy);
+        const sweepRadius = AIRSPACE_RADIUS_NM * pxPerNm;
+        const grad = ctx.createConicGradient(sweepAngle - 0.45, 0, 0);
+        grad.addColorStop(0, 'rgba(16, 185, 129, 0)');
+        grad.addColorStop(0.07, 'rgba(16, 185, 129, 0.07)');
+        grad.addColorStop(0.075, 'rgba(16, 185, 129, 0)');
+        grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, sweepRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        // Range Rings (10, 20, 30, 35 NM)
+        [10, 20, 30, 35].forEach(rNm => {
+          ctx.beginPath();
+          ctx.arc(cx, cy, rNm * pxPerNm, 0, Math.PI * 2);
+          ctx.strokeStyle = rNm === 35 ? 'rgba(52, 211, 153, 0.24)' : 'rgba(51, 65, 85, 0.55)';
+          ctx.lineWidth = rNm === 35 ? 1.3 : 1;
+          if (rNm === 35) ctx.setLineDash([5, 5]);
+          else ctx.setLineDash([]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Ring distance label
+          ctx.fillStyle = 'rgba(100, 116, 139, 0.75)';
+          ctx.font = '10px "JetBrains Mono", monospace';
+          ctx.fillText(rNm + 'NM', cx + 4, cy - rNm * pxPerNm + 11);
+        });
+        // Crosshairs
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - 35 * pxPerNm, cy);
+        ctx.lineTo(cx + 35 * pxPerNm, cy);
+        ctx.moveTo(cx, cy - 35 * pxPerNm);
+        ctx.lineTo(cx, cy + 35 * pxPerNm);
+        ctx.stroke();
+        // Compass Labels
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('360° N', cx, Math.max(14, cy - 35 * pxPerNm - 6));
+        ctx.fillText('180° S', cx, Math.min(h - 6, cy + 35 * pxPerNm + 13));
+        ctx.fillText('090° E', Math.min(w - 24, cx + 35 * pxPerNm + 22), cy + 3);
+        ctx.fillText('270° W', Math.max(24, cx - 35 * pxPerNm - 22), cy + 3);
+        ctx.textAlign = 'left';
+        // Draw Dual Parallel Runways & ILS Localizer Feathers (27R & 27L)
+        ['27R', '27L'].forEach(rwyId => {
+          const rwy = RUNWAYS[rwyId];
+          const thresh = nmToScreen(rwy.threshX, rwy.y);
+          const end = nmToScreen(rwy.endX, rwy.y);
+          const gate = nmToScreen(rwy.gateX, rwy.y);
+          const coneTop = nmToScreen(rwy.gateX, rwy.y + 0.95);
+          const coneBot = nmToScreen(rwy.gateX, rwy.y - 0.95);
+          // ILS approach cone fill
+          ctx.beginPath();
+          ctx.moveTo(thresh.x, thresh.y);
+          ctx.lineTo(coneTop.x, coneTop.y);
+          ctx.lineTo(coneBot.x, coneBot.y);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.055)';
+          ctx.fill();
+          // Localizer centerline
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.moveTo(thresh.x, thresh.y);
+          ctx.lineTo(gate.x, gate.y);
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.38)';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Runway pavement strip
+          ctx.beginPath();
+          ctx.moveTo(end.x, end.y);
+          ctx.lineTo(thresh.x, thresh.y);
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 3.2;
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(110, 231, 183, 0.85)';
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.fillText(rwyId, end.x - 22, end.y + 3);
+        });
+        // Draw Active Conflict Prediction Links between Aircraft Pairs
+        const byId = new Map(state.aircraft.map(a => [a.id, a]));
+        state.activeConflicts.forEach(c => {
+          const a = byId.get(c.aId);
+          const b = byId.get(c.bId);
+          if (!a || !b) return;
+          const pa = nmToScreen(a.x, a.y);
+          const pb = nmToScreen(b.x, b.y);
+          ctx.beginPath();
+          ctx.setLineDash([5, 4]);
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.strokeStyle = c.level === 'TACTICAL' ? 'rgba(251, 191, 36, 0.7)' : 'rgba(244, 63, 94, 0.9)';
+          ctx.lineWidth = c.level === 'TACTICAL' ? 1.4 : 2.2;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Midpoint CPA badge
+          const mx = (pa.x + pb.x) * 0.5;
+          const my = (pa.y + pb.y) * 0.5;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+          ctx.fillRect(mx - 28, my - 8, 56, 15);
+          ctx.strokeStyle = c.level === 'TACTICAL' ? 'rgba(251, 191, 36, 0.75)' : 'rgba(244, 63, 94, 0.9)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mx - 28, my - 8, 56, 15);
+          ctx.fillStyle = c.level === 'TACTICAL' ? '#fcd34d' : '#fda4af';
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(c.minH.toFixed(1) + 'NM ' + Math.round(c.tCpa) + 's', mx, my + 3);
+          ctx.textAlign = 'left';
+        });
+        // Draw Aircraft Targets
+        state.aircraft.forEach(ac => {
+          const pos = nmToScreen(ac.x, ac.y);
+          const isSelected = ac.id === state.selectedId;
+          const isTactical = ac.tacticalHoldUntil > state.simTimeSec && state.autoAtc;
+          let color = ac.role === 'ARRIVAL' ? '#34d399' : '#38bdf8';
+          if (ac.manualOverride) color = '#22d3ee';
+          if (isTactical) color = '#fbbf24';
+          if (ac.tcasActive || ac.emergency) color = '#fb7185';
+          // Crumb Trail
+          if (state.showTrails && ac.trail.length > 1) {
+            ctx.beginPath();
+            for (let i = 0; i < ac.trail.length; i++) {
+              const tp = nmToScreen(ac.trail[i].x, ac.trail[i].y);
+              if (i === 0) ctx.moveTo(tp.x, tp.y);
+              else ctx.lineTo(tp.x, tp.y);
+            }
+            ctx.lineTo(pos.x, pos.y);
+            ctx.strokeStyle = color + '44';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+          // 3 NM Protected Separation Ring on selected or alerting aircraft
+          if (isSelected || ac.tcasActive || ac.emergency) {
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, (MIN_SEP_LAT_NM * 0.5) * pxPerNm, 0, Math.PI * 2);
+            ctx.strokeStyle = ac.tcasActive || ac.emergency ? 'rgba(244, 63, 94, 0.55)' : 'rgba(52, 211, 153, 0.45)';
+            ctx.lineWidth = isSelected ? 1.4 : 1;
+            ctx.setLineDash([3, 3]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          // 60-Second Velocity Leader Vector
+          if (state.showVectors) {
+            const vel = velocityComponentsNmPerSec(ac.spd, ac.hdg);
+            const tip = nmToScreen(ac.x + vel.vx * 60, ac.y + vel.vy * 60);
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+            ctx.lineTo(tip.x, tip.y);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+          }
+          // Aircraft Directional Chevron Icon
+          ctx.save();
+          ctx.translate(pos.x, pos.y);
+          ctx.rotate((ac.hdg * Math.PI) / 180);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(0, -6.5);
+          ctx.lineTo(5, 5.5);
+          ctx.lineTo(0, 2.5);
+          ctx.lineTo(-5, 5.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+          // Selection Halo
+          if (isSelected) {
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, 11, 0, Math.PI * 2);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+          // ATC Data Block Tag
+          if (state.showLabels) {
+            const tagX = pos.x + 11;
+            const tagY = pos.y - 10;
+            const flStr = String(Math.round(ac.alt / 100)).padStart(3, '0');
+            const vsArrow = ac.vs > 180 ? '↑' : (ac.vs < -180 ? '↓' : '=');
+            const spdTens = Math.round(ac.spd / 10);
+            const line1 = ac.callsign + (ac.emergency ? ' [EMRG]' : (ac.tcasActive ? ' [RA]' : ''));
+            const line2 = flStr + vsArrow + ' ' + spdTens + '0kt' + (ac.runway ? ' ' + ac.runway : '');
+            // Leader tick
+            ctx.beginPath();
+            ctx.moveTo(pos.x + 4, pos.y - 3);
+            ctx.lineTo(tagX - 2, tagY + 2);
+            ctx.strokeStyle = color + '88';
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.font = '600 10px "JetBrains Mono", monospace';
+            ctx.fillStyle = isSelected ? '#ffffff' : color;
+            ctx.fillText(line1, tagX, tagY);
+            ctx.font = '400 9.5px "JetBrains Mono", monospace';
+            ctx.fillStyle = 'rgba(203, 213, 225, 0.88)';
+            ctx.fillText(line2, tagX, tagY + 11);
+          }
+        });
+      }
+      // --- UI Synchronization ---
+      function syncInspectorSlidersFromSelected() {
+        const ac = state.aircraft.find(a => a.id === state.selectedId);
+        if (!ac) return;
+        const sHdg = document.getElementById('sliderCmdHdg');
+        const sAlt = document.getElementById('sliderCmdAlt');
+        const sSpd = document.getElementById('sliderCmdSpd');
+        const hVal = Math.round(ac.targetHdg / 5) * 5 % 360;
+        const aVal = Math.max(2000, Math.min(16000, Math.round(ac.targetAlt / 500) * 500));
+        const vVal = Math.max(150, Math.min(290, Math.round(ac.targetSpd / 5) * 5));
+        sHdg.value = String(hVal);
+        sAlt.value = String(aVal);
+        sSpd.value = String(vVal);
+        document.getElementById('lblCmdHdg').textContent = String(hVal).padStart(3, '0') + '°';
+        document.getElementById('lblCmdAlt').textContent = aVal.toLocaleString() + ' ft';
+        document.getElementById('lblCmdSpd').textContent = vVal + ' kts';
+      }
+      function refreshUiPanels() {
+        document.getElementById('simClockReadout').textContent = formatClock(state.simTimeSec);
+        document.getElementById('kpiActiveCount').textContent = String(state.aircraft.length);
+        const emrgCount = state.aircraft.filter(a => a.emergency).length;
+        const emrgEl = document.getElementById('kpiEmergencyCount');
+        emrgEl.textContent = emrgCount + ' Mayday';
+        emrgEl.className = 'text-[11px] font-mono-tech ' + (emrgCount > 0 ? 'text-rose-400 font-semibold' : 'text-slate-500');
+        document.getElementById('kpiCollisions').textContent = String(state.collisions);
+        document.getElementById('kpiLoSCount').textContent = state.losBreaches + ' LoS breaches';
+        if (state.closestPairNow.h !== null) {
+          document.getElementById('kpiMinSep').textContent = state.closestPairNow.h.toFixed(1) + ' NM';
+          document.getElementById('kpiMinVert').textContent = Math.round(state.closestPairNow.v).toLocaleString() + ' ft';
+        } else {
+          document.getElementById('kpiMinSep').textContent = '-- NM';
+          document.getElementById('kpiMinVert').textContent = '-- ft';
+        }
+        document.getElementById('kpiResolved').textContent = String(state.deconflictionsCount);
+        document.getElementById('kpiActiveAlerts').textContent = state.activeConflicts.length + ' active';
+        document.getElementById('kpiLanded').textContent = String(state.safeLandings);
+        const totalTx = state.autoClearancesCount + state.manualCommandsCount;
+        const reliefPct = totalTx === 0 ? 100 : Math.round((state.autoClearancesCount / totalTx) * 100);
+        document.getElementById('kpiWorkloadSaved').textContent = reliefPct + '%';
+        document.getElementById('kpiClearanceCount').textContent = state.autoClearancesCount + ' auto-tx';
+        // Safety Header Status Pill
+        const badge = document.getElementById('safetyStatusBadge');
+        const dot = document.getElementById('safetyStatusDot');
+        const txt = document.getElementById('safetyStatusText');
+        const hasRa = state.activeConflicts.some(c => c.level === 'TCAS' || c.level === 'LOS');
+        const hasTac = state.activeConflicts.some(c => c.level === 'TACTICAL');
+        if (hasRa) {
+          badge.className = 'flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-mono-tech bg-rose-950/90 border border-rose-500/60 text-rose-200';
+          dot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-ping';
+          txt.textContent = 'TCAS II RA DECONFLICTING';
+        } else if (hasTac || emrgCount > 0) {
+          badge.className = 'flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-mono-tech bg-amber-950/85 border border-amber-500/50 text-amber-200';
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+          txt.textContent = emrgCount > 0 ? 'MAYDAY PRIORITY CORRIDOR' : 'AUTO-ATC VECTORING';
+        } else {
+          badge.className = 'flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-mono-tech bg-emerald-950/80 border border-emerald-500/40 text-emerald-300';
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          txt.textContent = 'AIRSPACE NOMINAL';
+        }
+        // Runway Queue Readouts
+        const q27R = state.aircraft.filter(a => a.role === 'ARRIVAL' && a.runway === '27R').length;
+        const q27L = state.aircraft.filter(a => a.role === 'ARRIVAL' && a.runway === '27L').length;
+        document.getElementById('rwy27RStatus').textContent = 'ACTIVE (' + q27R + ' sequenced)';
+        document.getElementById('rwy27LStatus').textContent = 'ACTIVE (' + q27L + ' sequenced)';
+        document.getElementById('stripCountBadge').textContent = String(state.aircraft.length);
+        // Selected Aircraft Panel
+        const sel = state.aircraft.find(a => a.id === state.selectedId);
+        const noSelBox = document.getElementById('noSelectionBox');
+        const selPanel = document.getElementById('selectedAircraftPanel');
+        const modeBadge = document.getElementById('selModeBadge');
+        if (!sel) {
+          noSelBox.classList.remove('hidden');
+          selPanel.classList.add('hidden');
+          selPanel.classList.remove('flex');
+          modeBadge.textContent = 'NONE SELECTED';
+          modeBadge.className = 'text-[10px] font-mono-tech px-2 py-0.5 rounded bg-slate-800 text-slate-400';
+        } else {
+          noSelBox.classList.add('hidden');
+          selPanel.classList.remove('hidden');
+          selPanel.classList.add('flex');
+          if (sel.tcasActive) {
+            modeBadge.textContent = 'TCAS II RA';
+            modeBadge.className = 'text-[10px] font-mono-tech px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40';
+          } else if (sel.manualOverride) {
+            modeBadge.textContent = 'SUPERVISOR VEC';
+            modeBadge.className = 'text-[10px] font-mono-tech px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+          } else if (sel.tacticalHoldUntil > state.simTimeSec && state.autoAtc) {
+            modeBadge.textContent = 'CPDLC DECONFLICT';
+            modeBadge.className = 'text-[10px] font-mono-tech px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
+          } else {
+            modeBadge.textContent = '4D AUTOPILOT';
+            modeBadge.className = 'text-[10px] font-mono-tech px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          }
+          document.getElementById('selCallsign').textContent = sel.callsign;
+          document.getElementById('selTypeWake').textContent = sel.type + ' • ' + sel.wake + (sel.runway ? ' • RWY ' + sel.runway : '');
+          document.getElementById('selGuidanceReason').textContent = sel.guidanceLabel;
+          const fuelEl = document.getElementById('selFuel');
+          fuelEl.textContent = Math.round(sel.fuelPct) + '%';
+          fuelEl.className = 'text-xs font-semibold ' + (sel.fuelPct <= 12 ? 'text-rose-400' : 'text-emerald-300');
+          document.getElementById('selHdgReadout').textContent =
+            String(Math.round(sel.hdg)).padStart(3, '0') + '° / ' + String(Math.round(sel.targetHdg)).padStart(3, '0') + '°';
+          document.getElementById('selAltReadout').textContent =
+            Math.round(sel.alt).toLocaleString() + ' / ' + Math.round(sel.targetAlt).toLocaleString();
+          const vsSign = sel.vs > 40 ? '+' : '';
+          document.getElementById('selSpdReadout').textContent =
+            Math.round(sel.spd) + 'kt / ' + vsSign + Math.round(sel.vs / 100) * 100;
+          const emrgBtn = document.getElementById('btnToggleEmergency');
+          if (sel.emergency) {
+            emrgBtn.textContent = 'Cancel Mayday Status';
+            emrgBtn.className = 'w-full mt-0.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium text-slate-200 transition';
+          } else {
+            emrgBtn.textContent = 'Declare Mayday (Priority Landing Corridor)';
+            emrgBtn.className = 'w-full mt-0.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-medium text-rose-300 transition';
+          }
+        }
+        // Render Flight Strips if visible
+        if (!document.getElementById('tabPanelStrips').classList.contains('hidden')) {
+          renderFlightStrips();
+        }
+        // Render CPDLC Log if visible
+        if (!document.getElementById('tabPanelComms').classList.contains('hidden')) {
+          renderCommsLog();
+        }
+      }
+      function renderFlightStrips() {
+        const list = document.getElementById('flightStripsList');
+        const sorted = [...state.aircraft].sort((a, b) => getPriorityScore(b) - getPriorityScore(a));
+        if (sorted.length === 0) {
+          list.innerHTML = '<div class="text-xs text-slate-400 text-center py-6">No active flights in TRACON sector.</div>';
+          return;
+        }
+        list.innerHTML = sorted.map(ac => {
+          const isSel = ac.id === state.selectedId;
+          let borderCls = isSel ? 'border-emerald-400 bg-slate-800/90' : 'border-slate-800 bg-slate-950/75 hover:border-slate-700';
+          if (ac.emergency || ac.tcasActive) borderCls = isSel ? 'border-rose-400 bg-rose-950/40' : 'border-rose-500/50 bg-rose-950/25';
+          const badge = ac.emergency
+            ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 text-[10px]">MAYDAY</span>'
+            : (ac.runway
+              ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">RWY ' + ac.runway + (ac.sequenceSlot ? ' #' + ac.sequenceSlot : '') + '</span>'
+              : '<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px]">TRANSIT</span>');
+          return (
+            '<button type="button" data-strip-id="' + ac.id + '" class="w-full text-left rounded-xl border ' + borderCls + ' p-2.5 transition flex flex-col gap-1">' +
+              '<div class="flex items-center justify-between">' +
+                '<div class="flex items-center gap-2 font-mono-tech">' +
+                  '<span class="text-xs font-bold text-white">' + ac.callsign + '</span>' +
+                  '<span class="text-[10px] text-slate-400">' + ac.type + ' (' + ac.wake[0] + ')</span>' +
+                '</div>' +
+                badge +
+              '</div>' +
+              '<div class="flex items-center justify-between text-[11px] font-mono-tech text-slate-300">' +
+                '<span>HDG ' + String(Math.round(ac.hdg)).padStart(3, '0') + '°</span>' +
+                '<span>' + Math.round(ac.alt).toLocaleString() + ' ft</span>' +
+                '<span>' + Math.round(ac.spd) + ' kts</span>' +
+              '</div>' +
+              '<div class="text-[10px] text-slate-400 truncate">' + ac.guidanceLabel + '</div>' +
+            '</button>'
+          );
+        }).join('');
+      }
+      function renderCommsLog() {
+        const container = document.getElementById('commsLogContainer');
+        const filtered = state.commsLog.filter(item => {
+          if (state.commsFilter === 'ALERT') return item.category === 'ALERT';
+          if (state.commsFilter === 'SEQ') return item.category === 'SEQ';
+          return true;
+        });
+        if (filtered.length === 0) {
+          container.innerHTML = '<div class="text-xs text-slate-400 text-center py-6 font-sans">No transmissions matching current filter.</div>';
+          return;
+        }
+        container.innerHTML = filtered.slice(0, 60).map(item => {
+          let tagColor = 'text-emerald-400';
+          let borderColor = 'border-slate-800/90 bg-slate-950/70';
+          if (item.category === 'ALERT') {
+            tagColor = 'text-amber-300';
+            borderColor = 'border-amber-500/30 bg-amber-950/20';
+          } else if (item.category === 'MANUAL') {
+            tagColor = 'text-cyan-300';
+            borderColor = 'border-cyan-500/30 bg-cyan-950/20';
+          }
+          return (
+            '<div class="rounded-lg border ' + borderColor + ' px-2.5 py-1.5 leading-relaxed">' +
+              '<div class="flex items-center justify-between text-[10px] text-slate-500">' +
+                '<span class="font-semibold ' + tagColor + '">[' + item.sender + ']</span>' +
+                '<span>' + item.time + '</span>' +
+              '</div>' +
+              '<div class="text-slate-200 mt-0.5">' + item.message + '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+      // --- Event Listeners ---
+      function switchSidebarTab(tabName) {
+        const tabs = [
+          { name: 'AUTOPILOT', btn: 'tabBtnAutopilot', panel: 'tabPanelAutopilot' },
+          { name: 'STRIPS',    btn: 'tabBtnStrips',    panel: 'tabPanelStrips' },
+          { name: 'COMMS',     btn: 'tabBtnComms',     panel: 'tabPanelComms' }
+        ];
+        tabs.forEach(t => {
+          const b = document.getElementById(t.btn);
+          const p = document.getElementById(t.panel);
+          if (t.name === tabName) {
+            b.className = 'py-2.5 px-2 border-b-2 border-emerald-400 text-emerald-300 bg-slate-900/60 transition';
+            p.classList.remove('hidden');
+            p.classList.add('flex');
+          } else {
+            b.className = 'py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
+            p.classList.add('hidden');
+            p.classList.remove('flex');
+          }
+        });
+        refreshUiPanels();
+      }
+      function setSimSpeed(spd) {
+        state.paused = false;
+        state.simSpeed = spd;
+        document.getElementById('btnPause').textContent = 'PAUSE';
+        document.getElementById('btnPause').className = 'px-2 py-1 rounded-md text-xs font-mono-tech text-slate-300 hover:text-white transition';
+        [1, 2, 4].forEach(s => {
+          const btn = document.getElementById('btnSpeed' + s);
+          btn.className = s === spd
+            ? 'px-2 py-1 rounded-md text-xs font-mono-tech bg-emerald-500/20 text-emerald-300 font-semibold transition'
+            : 'px-2 py-1 rounded-md text-xs font-mono-tech text-slate-400 hover:text-white transition';
+        });
+      }
+      function bindEvents() {
+        window.addEventListener('resize', () => {
+          resizeRadarCanvas();
+          drawRadar();
+        });
+        // Radar click selection
+        canvas.addEventListener('click', (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          const clickNm = screenToNm(px, py);
+          let best = null;
+          let bestDistPx = 24; // hit radius in pixels
+          state.aircraft.forEach(ac => {
+            const pos = nmToScreen(ac.x, ac.y);
+            const d = Math.hypot(pos.x - px, pos.y - py);
+            if (d < bestDistPx) {
+              bestDistPx = d;
+              best = ac;
+            }
+          });
+          if (best) {
+            state.selectedId = best.id;
+            syncInspectorSlidersFromSelected();
+            switchSidebarTab('AUTOPILOT');
+          } else if (clickNm) {
+            state.selectedId = null;
+            refreshUiPanels();
+          }
+        });
+        // Flight strip click delegation
+        document.getElementById('flightStripsList').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-strip-id]');
+          if (!btn) return;
+          const id = Number(btn.getAttribute('data-strip-id'));
+          state.selectedId = id;
+          syncInspectorSlidersFromSelected();
+          switchSidebarTab('AUTOPILOT');
+        });
+        // Speed & Pause controls
+        document.getElementById('btnPause').addEventListener('click', () => {
+          state.paused = !state.paused;
+          const btn = document.getElementById('btnPause');
+          if (state.paused) {
+            btn.textContent = 'RESUME';
+            btn.className = 'px-2 py-1 rounded-md text-xs font-mono-tech bg-amber-500/25 text-amber-300 font-semibold transition';
+          } else {
+            btn.textContent = 'PAUSE';
+            btn.className = 'px-2 py-1 rounded-md text-xs font-mono-tech text-slate-300 hover:text-white transition';
+          }
+        });
+        document.getElementById('btnSpeed1').addEventListener('click', () => setSimSpeed(1));
+        document.getElementById('btnSpeed2').addEventListener('click', () => setSimSpeed(2));
+        document.getElementById('btnSpeed4').addEventListener('click', () => setSimSpeed(4));
+        window.addEventListener('keydown', (e) => {
+          if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') {
+            e.preventDefault();
+            document.getElementById('btnPause').click();
+          }
+        });
+        // Audio toggle
+        document.getElementById('btnAudioToggle').addEventListener('click', () => {
+          state.audioEnabled = !state.audioEnabled;
+          document.getElementById('audioIconOff').textContent = state.audioEnabled ? '🔊' : '🔇';
+          document.getElementById('audioLabel').textContent = state.audioEnabled ? 'Audio On' : 'Audio Off';
+          if (state.audioEnabled) playChime('CPDLC');
+        });
+        // Reset
+        document.getElementById('btnResetSim').addEventListener('click', () => {
+          state.simTimeSec = 0;
+          state.collisions = 0;
+          state.losBreaches = 0;
+          state.deconflictionsCount = 0;
+          state.autoClearancesCount = 0;
+          state.manualCommandsCount = 0;
+          state.safeLandings = 0;
+          state.commsLog = [];
+          loadScenarioNominal();
+          showToast('Airspace reset to Nominal Hub Flow');
+        });
+        // Radar display toggles
+        function styleDisplayToggle(btnId, active, label) {
+          const btn = document.getElementById(btnId);
+          btn.textContent = label + ': ' + (active ? 'ON' : 'OFF');
+          btn.className = active
+            ? 'px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono-tech transition'
+            : 'px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-mono-tech transition';
+        }
+        document.getElementById('btnToggleVectors').addEventListener('click', () => {
+          state.showVectors = !state.showVectors;
+          styleDisplayToggle('btnToggleVectors', state.showVectors, '60s Vectors');
+        });
+        document.getElementById('btnToggleTrails').addEventListener('click', () => {
+          state.showTrails = !state.showTrails;
+          styleDisplayToggle('btnToggleTrails', state.showTrails, 'Trails');
+        });
+        document.getElementById('btnToggleLabels').addEventListener('click', () => {
+          state.showLabels = !state.showLabels;
+          styleDisplayToggle('btnToggleLabels', state.showLabels, 'Data Tags');
+        });
+        // Scenarios & Spawners
+        document.getElementById('chkContinuousTraffic').addEventListener('change', (e) => {
+          state.continuousTraffic = e.target.checked;
+        });
+        document.getElementById('btnScenarioNominal').addEventListener('click', loadScenarioNominal);
+        document.getElementById('btnScenarioConvergence').addEventListener('click', loadScenarioConvergence);
+        document.getElementById('btnScenarioRushHour').addEventListener('click', loadScenarioRushHour);
+        document.getElementById('btnScenarioMayday').addEventListener('click', loadScenarioMayday);
+        document.getElementById('btnSpawnArrival').addEventListener('click', () => {
+          const ac = spawnSafeArrival();
+          if (ac) {
+            state.selectedId = ac.id;
+            syncInspectorSlidersFromSelected();
+            showToast('Spawned arrival ' + ac.callsign + ' for RWY ' + ac.runway);
+          } else {
+            showToast('Perimeter busy — try again in a few seconds');
+          }
+        });
+        document.getElementById('btnSpawnTransit').addEventListener('click', () => {
+          const ac = spawnSafeTransit();
+          if (ac) {
+            state.selectedId = ac.id;
+            syncInspectorSlidersFromSelected();
+            showToast('Spawned overflight ' + ac.callsign);
+          }
+        });
+        document.getElementById('btnSpawnConflictPair').addEventListener('click', spawnHeadOnIntruder);
+        // Tabs
+        document.getElementById('tabBtnAutopilot').addEventListener('click', () => switchSidebarTab('AUTOPILOT'));
+        document.getElementById('tabBtnStrips').addEventListener('click', () => switchSidebarTab('STRIPS'));
+        document.getElementById('tabBtnComms').addEventListener('click', () => switchSidebarTab('COMMS'));
+        // Automation Layer Toggles & Sliders
+        document.getElementById('toggleAutoTower').addEventListener('change', (e) => {
+          state.autoTower = e.target.checked;
+          addCommsLog('SEQ', 'SYSTEM', 'Auto-Tower 4D Arrival Metering ' + (state.autoTower ? 'ENABLED' : 'DISABLED') + '.');
+        });
+        document.getElementById('toggleAutoAtc').addEventListener('change', (e) => {
+          state.autoAtc = e.target.checked;
+          addCommsLog('ALERT', 'SYSTEM', 'Tactical Auto-ATC Deconfliction ' + (state.autoAtc ? 'ENABLED' : 'DISABLED') + '.');
+        });
+        document.getElementById('toggleTcasRa').addEventListener('change', (e) => {
+          state.tcasRa = e.target.checked;
+          addCommsLog('ALERT', 'SYSTEM', 'Onboard Autopilot TCAS II RA ' + (state.tcasRa ? 'ARMED' : 'INHIBITED') + '.');
+        });
+        document.getElementById('sliderLookahead').addEventListener('input', (e) => {
+          state.lookaheadSec = Number(e.target.value);
+          document.getElementById('lblLookahead').textContent = state.lookaheadSec + 's';
+        });
+        document.getElementById('sliderLateralBuffer').addEventListener('input', (e) => {
+          state.tacticalBufferNm = Number(e.target.value);
+          document.getElementById('lblLateralBuffer').textContent = state.tacticalBufferNm.toFixed(1) + ' NM';
+        });
+        // Supervisory Override Sliders & Buttons
+        document.getElementById('sliderCmdHdg').addEventListener('input', (e) => {
+          document.getElementById('lblCmdHdg').textContent = String(e.target.value).padStart(3, '0') + '°';
+        });
+        document.getElementById('sliderCmdAlt').addEventListener('input', (e) => {
+          document.getElementById('lblCmdAlt').textContent = Number(e.target.value).toLocaleString() + ' ft';
+        });
+        document.getElementById('sliderCmdSpd').addEventListener('input', (e) => {
+          document.getElementById('lblCmdSpd').textContent = e.target.value + ' kts';
+        });
+        document.getElementById('btnApplyManualCmd').addEventListener('click', () => {
+          const sel = state.aircraft.find(a => a.id === state.selectedId);
+          if (!sel) return;
+          const hdg = Number(document.getElementById('sliderCmdHdg').value);
+          const alt = Number(document.getElementById('sliderCmdAlt').value);
+          const spd = Number(document.getElementById('sliderCmdSpd').value);
+          sel.manualOverride = true;
+          sel.targetHdg = hdg;
+          sel.targetAlt = alt;
+          sel.targetSpd = spd;
+          state.manualCommandsCount++;
+          addCommsLog('MANUAL', 'SUPERVISOR', sel.callsign + ' manual vector: HDG ' + String(hdg).padStart(3, '0') + '°, ALT ' + alt.toLocaleString() + ' ft, IAS ' + spd + ' kts.');
+          showToast('Transmitted manual vector to ' + sel.callsign);
+          refreshUiPanels();
+        });
+        document.getElementById('btnReturnAuto').addEventListener('click', () => {
+          const sel = state.aircraft.find(a => a.id === state.selectedId);
+          if (!sel) return;
+          sel.manualOverride = false;
+          state.lastLogicTickSec = -999;
+          addCommsLog('SEQ', 'AUTO-TWR', sel.callsign + ' resumed full 4D autonomous sequencing & Auto-ATC.');
+          showToast(sel.callsign + ' returned to autonomous control');
+          refreshUiPanels();
+        });
+        document.getElementById('btnToggleEmergency').addEventListener('click', () => {
+          const sel = state.aircraft.find(a => a.id === state.selectedId);
+          if (!sel) return;
+          sel.emergency = !sel.emergency;
+          if (sel.emergency) {
+            if (sel.role !== 'ARRIVAL') {
+              sel.role = 'ARRIVAL';
+              sel.runway = sel.y >= 0 ? '27R' : '27L';
+            }
+            state.autoClearancesCount++;
+            addCommsLog('ALERT', sel.callsign, 'MAYDAY DECLARED — Auto-Tower assigning immediate #1 priority landing corridor RWY ' + sel.runway + '.');
+            showToast(sel.callsign + ' declared MAYDAY — priority landing corridor active');
+          } else {
+            addCommsLog('SEQ', sel.callsign, 'Emergency cancelled — resuming normal arrival sequence.');
+            showToast(sel.callsign + ' emergency cancelled');
+          }
+          state.lastLogicTickSec = -999;
+          refreshUiPanels();
+        });
+        // CPDLC Log Filters & JSON Export
+        function setCommsFilter(filter) {
+          state.commsFilter = filter;
+          const map = { ALL: 'btnFilterAll', ALERT: 'btnFilterAlerts', SEQ: 'btnFilterSeq' };
+          Object.keys(map).forEach(k => {
+            const btn = document.getElementById(map[k]);
+            btn.className = k === filter
+              ? 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              : 'px-2 py-0.5 rounded bg-slate-800 text-slate-400 hover:text-slate-200';
+          });
+          renderCommsLog();
+        }
+        document.getElementById('btnFilterAll').addEventListener('click', () => setCommsFilter('ALL'));
+        document.getElementById('btnFilterAlerts').addEventListener('click', () => setCommsFilter('ALERT'));
+        document.getElementById('btnFilterSeq').addEventListener('click', () => setCommsFilter('SEQ'));
+        document.getElementById('btnExportTelemetry').addEventListener('click', () => {
+          const payload = {
+            exportedAtUtc: formatClock(state.simTimeSec),
+            metrics: {
+              collisions: state.collisions,
+              losBreaches: state.losBreaches,
+              deconflictionsResolved: state.deconflictionsCount,
+              safeArrivalsAndExits: state.safeLandings,
+              automatedTransmissions: state.autoClearancesCount,
+              manualInterventions: state.manualCommandsCount
+            },
+            activeAircraft: state.aircraft.map(a => ({
+              callsign: a.callsign,
+              type: a.type,
+              role: a.role,
+              runway: a.runway,
+              xNm: Number(a.x.toFixed(2)),
+              yNm: Number(a.y.toFixed(2)),
+              altFt: Math.round(a.alt),
+              hdgDeg: Math.round(a.hdg),
+              spdKts: Math.round(a.spd),
+              emergency: a.emergency,
+              guidance: a.guidanceLabel
+            })),
+            recentCommsLog: state.commsLog.slice(0, 50)
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'aegis_atc_telemetry.json';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+          showToast('Exported telemetry snapshot JSON');
+        });
+      }
+      // --- Main Animation Loop ---
+      let lastFrameTs = null;
+      let rafId = null;
+      function animate(ts) {
+        if (lastFrameTs === null) lastFrameTs = ts;
+        const realDt = Math.min(0.08, Math.max(0, (ts - lastFrameTs) / 1000));
+        lastFrameTs = ts;
+        if (!state.paused) {
+          // Sub-step physics for stability at 2x / 4x speed
+          const totalSimDt = realDt * state.simSpeed;
+          const subSteps = Math.max(1, Math.ceil(totalSimDt / 0.1));
+          const stepDt = totalSimDt / subSteps;
+          for (let s = 0; s < subSteps; s++) {
+            stepPhysics(stepDt);
+          }
+        }
+        drawRadar();
+        if (ts - state.lastUiRefreshMs > 220) {
+          state.lastUiRefreshMs = ts;
+          refreshUiPanels();
+        }
+        rafId = window.requestAnimationFrame(animate);
+      }
+      window.addEventListener('load', () => {
+        resizeRadarCanvas();
+        bindEvents();
+        loadScenarioNominal();
+        updateNominalTowerSequencing();
+        evaluateSafetyAndDeconfliction();
+        refreshUiPanels();
+        drawRadar();
+        if (rafId) window.cancelAnimationFrame(rafId);
+        rafId = window.requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
