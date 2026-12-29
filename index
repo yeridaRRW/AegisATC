@@ -1,0 +1,72 @@
+AegisATC
+4D Autopilot + Auto-Tower
+Autonomous Airspace Deconfliction, TCAS II Envelope Protection & Runway Sequencing
+Prototype
+AIRSPACE NOMINAL
+UTC 00:00:00
+PAUSE 1x 2x 4x
+🔇 Audio Off Reset
+Active Aircraft ADS-B
+0 0 Mayday
+Collisions / Crashes SAFETY
+0 0 LoS breaches
+Closest Pair Now 3NM / 1000FT
+- NM - ft
+Auto-Deconflictions CPDLC+TCAS
+0 0 active
+Safe Arrivals / Exits 27L / 27R
+0 sequenced
+Tower Burden Relief AUTO-LOGISTICS
+98% 0 auto-tx
+KSFO-SIM TRACON / 35 NM
+Arrival Transit/Dep Auto-Vector TCAS RA / Mayday
+ILS RWY 27R (N): OPEN (0 queued)
+ILS RWY 27L (S): OPEN (0 queued)
+Click any aircraft target on radar to inspect autopilot or override commands.
+60s Vectors: ON Trails: ON Data Tags: ON
+Stress-Test Scenarios & Traffic Injection Load high-risk encounters to verify autonomous conflict avoidance and tower arrival
+metering.
+Continuous Hub Traffic Feed
+1. Nominal Hub Flow
+Balanced dual-ILS arrivals & overflights
+2. 4-Way Convergence
+4 jets aimed at same point & FL080
+3. Rush-Hour Surge
+12 dense arrivals metered to 27L/27R
+4. Mayday Priority
+Low-fuel jet gets auto-cleared corridor
++ Spawn Arrival + Spawn Overflight + Inject Head-On Intruder
+Auto-Systems Flight Strips (0) CPDLC Log
+Autonomous Defense Layers
+FAIL-SAFE STACK
+1. Auto-Tower 4D Metering & ILS
+Balances RWY 27L/27R queues, wake spacing & approach speed control.
+2. Tactical Auto-ATC Deconfliction
+Predicts CPA breaches & transmits stepped FL + right-turn vectors via CPDLC.
+3. Onboard Autopilot TCAS II / RA
+Last-resort +/-2,400 fpm complementary climb/descent & terrain floor protection.
+CPA Lookahead 120s
+Tactical Buffer 4.8 NM
+Flight Deck Autopilot Inspector
+NONE SELECTED
+Click an aircraft on the radar scope or in Flight Strips to inspect its 4D autopilot state or
+issue supervisory overrides.
+UAL412 B738 • MEDIUM
+RNAV Approach Sequencing RWY 27R
+Fuel
+64% HDG / TGT
+270° / 270°
+ALT / TGT
+6,000 / 6,000
+IAS / VS
+210kt / 0
+Supervisory Command Override TCAS RA stays armed
+Command Heading 270°
+Command Altitude 6,000 ft
+Command Airspeed 210 kts
+Transmit Vector Resume Auto-ATC
+Declare Mayday (Priority Landing Corridor)
+Sorted by emergency & runway arrival sequence LIVE EFPS
+All Deconfliction Sequencing
+Export JSON Log
+Notification
